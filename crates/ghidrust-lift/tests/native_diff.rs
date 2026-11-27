@@ -840,8 +840,69 @@ fn shifts_and_rotates_match_native() {
 }
 
 #[test]
+fn rotates_by_cl_and_memory_match_native() {
+    let ro1 = CF | OF | PF | ZF | SF | AF;
+    let ron = CF | PF | ZF | SF | AF;
+    let rc1 = CF | OF;
+    let rcn = CF;
+    let mut v = Vec::new();
+    // m = register modrm, mm = [rsi] modrm for rol/ror/rcl/rcr.
+    macro_rules! rot {
+        ($m:literal, $mm:literal, $a:expr, $b:expr) => {
+            for n in [
+                native!(0xd2, $m),
+                native!(0x66, 0xd3, $m),
+                native!(0xd3, $m),
+                native!(0x48, 0xd3, $m),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, false).cl());
+            }
+            for n in [
+                native!(0xd2, $mm),
+                native!(0x66, 0xd3, $mm),
+                native!(0xd3, $mm),
+                native!(0x48, 0xd3, $mm),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, true).cl());
+            }
+            for n in [
+                native!(0xd0, $mm),
+                native!(0xd1, $mm),
+                native!(0x66, 0xd1, $mm),
+                native!(0x48, 0xd1, $mm),
+            ] {
+                v.push(case(n, $a, $a, Fault::None, true));
+            }
+            for n in [
+                native!(0xc0, $mm, 0x03),
+                native!(0xc1, $mm, 0x05),
+                native!(0x66, 0xc1, $mm, 0x11),
+                native!(0x48, 0xc1, $mm, 0x3f),
+                native!(0xc0, $mm, 0x09),
+                native!(0x48, 0xc1, $mm, 0x41),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, true));
+            }
+        };
+    }
+    rot!(0xc0, 0x06, ro1, ron);
+    rot!(0xc8, 0x0e, ro1, ron);
+    rot!(0xd0, 0x16, rc1, rcn);
+    rot!(0xd8, 0x1e, rc1, rcn);
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
 fn cdq_cqo_match_native() {
-    for n in [native!(0x99), native!(0x48, 0x99)] {
+    for n in [
+        native!(0x99),
+        native!(0x48, 0x99),
+        native!(0x98),
+        native!(0x66, 0x98),
+        native!(0x48, 0x98),
+    ] {
         check(&case(n, ALL, ALL, Fault::None, false));
     }
 }

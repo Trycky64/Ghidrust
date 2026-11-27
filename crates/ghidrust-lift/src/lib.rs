@@ -2948,6 +2948,151 @@ fn lift_shift_dyn(
     ops
 }
 
+fn rot_bin(
+    ctx: &mut LiftCtx,
+    ops: &mut Vec<PcodeOp>,
+    op: OpCode,
+    size: u32,
+    a: Varnode,
+    b: Varnode,
+) -> Varnode {
+    let out = ctx.take_unique(size);
+    ops.push(PcodeOp::new(op, Some(out.clone()), vec![a, b]));
+    out
+}
+
+/// ROL/ROR/RCL/RCR with a run-time count (CL, or an immediate on a memory
+/// destination). The count is masked to 5 bits (6 for 64-bit operands). CF is
+/// updated whenever the masked count is non-zero; OF only for a masked count of
+/// one (undefined otherwise, so left unchanged); SF/ZF/PF/AF are never touched.
+fn lift_rotate_dyn(
+    ctx: &mut LiftCtx,
+    mnem: &str,
+    target: ShiftTarget,
+    dsz: u32,
+    count: Varnode,
+    addr: u64,
+    len: u8,
+) -> Vec<PcodeOp> {
+    let bits = dsz * 8;
+    let c1 = |v: u32| Varnode::constant(v as u64, 1);
+    let mut ops = Vec::new();
+    let orig = ctx.take_unique(dsz);
+    let mem_addr = match &target {
+        ShiftTarget::Reg(dst) => {
+            ops.push(PcodeOp::new(OpCode::Copy, Some(orig.clone()), vec![dst.clone()]));
+            None
+        }
+        ShiftTarget::Mem(mem) => {
+            let (addr_ops, a) = mem_address_ops(ctx, mem, addr, len);
+            ops.extend(addr_ops);
+            ops.push(PcodeOp::new(OpCode::Load, Some(orig.clone()), vec![a.clone()]));
+            Some(a)
+        }
+    };
+    let cnt = rot_bin(
+        ctx,
+        &mut ops,
+        OpCode::IntAnd,
+        1,
+        count,
+        c1(if dsz == 8 { 63 } else { 31 }),
+    );
+    let old_cf = ctx.take_unique(1);
+    let old_of = ctx.take_unique(1);
+    ops.push(PcodeOp::new(OpCode::Copy, Some(old_cf.clone()), vec![cf()]));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(old_of.clone()), vec![of()]));
+    let is_one = rot_bin(ctx, &mut ops, OpCode::IntEqual, 1, cnt.clone(), c1(1));
+    let result = ctx.take_unique(dsz);
+    let msb_of = |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode| -> Varnode {
+        rot_bin(ctx, ops, OpCode::IntSLess, 1, v, Varnode::constant(0, dsz))
+    };
+    let bit_of = |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode, pos: u32| -> Varnode {
+        let sh = rot_bin(ctx, ops, OpCode::IntRight, dsz, v, c1(pos));
+        let m = rot_bin(ctx, ops, OpCode::IntAnd, dsz, sh, Varnode::constant(1, dsz));
+        rot_bin(ctx, ops, OpCode::IntNotEqual, 1, m, Varnode::constant(0, dsz))
+    };
+    let (new_cf, new_of, gate_cf);
+    if mnem == "rol" || mnem == "ror" {
+        let rol = mnem == "rol";
+        let n = rot_bin(ctx, &mut ops, OpCode::IntAnd, 1, cnt.clone(), c1(bits - 1));
+        let diff = rot_bin(ctx, &mut ops, OpCode::IntSub, 1, c1(bits), n.clone());
+        let inv = rot_bin(ctx, &mut ops, OpCode::IntAnd, 1, diff, c1(bits - 1));
+        let (first, second) = if rol {
+            (OpCode::IntLeft, OpCode::IntRight)
+        } else {
+            (OpCode::IntRight, OpCode::IntLeft)
+        };
+        let a = rot_bin(ctx, &mut ops, first, dsz, orig.clone(), n);
+        let b = rot_bin(ctx, &mut ops, second, dsz, orig.clone(), inv);
+        ops.push(
+            PcodeOp::new(OpCode::IntOr, Some(result.clone()), vec![a, b])
+                .with_note(mnem.to_string()),
+        );
+        let top = msb_of(ctx, &mut ops, result.clone());
+        if rol {
+            let low = bit_of(ctx, &mut ops, result.clone(), 0);
+            new_of = rot_bin(ctx, &mut ops, OpCode::IntNotEqual, 1, top, low.clone());
+            new_cf = low;
+        } else {
+            let next = bit_of(ctx, &mut ops, result.clone(), bits - 2);
+            new_of = rot_bin(ctx, &mut ops, OpCode::IntNotEqual, 1, top.clone(), next);
+            new_cf = top;
+        }
+        gate_cf = rot_bin(ctx, &mut ops, OpCode::IntNotEqual, 1, cnt.clone(), c1(0));
+    } else {
+        let rcl = mnem == "rcl";
+        let c = if dsz <= 2 {
+            rot_bin(ctx, &mut ops, OpCode::IntRem, 1, cnt.clone(), c1(bits + 1))
+        } else {
+            cnt.clone()
+        };
+        let ow = ctx.take_unique(16);
+        let cfw = ctx.take_unique(16);
+        ops.push(PcodeOp::new(OpCode::IntZExt, Some(ow.clone()), vec![orig.clone()]));
+        ops.push(PcodeOp::new(OpCode::IntZExt, Some(cfw.clone()), vec![old_cf.clone()]));
+        let cfs = rot_bin(ctx, &mut ops, OpCode::IntLeft, 16, cfw, c1(bits));
+        let full = rot_bin(ctx, &mut ops, OpCode::IntOr, 16, ow, cfs);
+        let comp = rot_bin(ctx, &mut ops, OpCode::IntSub, 1, c1(bits + 1), c.clone());
+        let (first, second) = if rcl {
+            (OpCode::IntLeft, OpCode::IntRight)
+        } else {
+            (OpCode::IntRight, OpCode::IntLeft)
+        };
+        let a = rot_bin(ctx, &mut ops, first, 16, full.clone(), c);
+        let b = rot_bin(ctx, &mut ops, second, 16, full, comp);
+        let rot = rot_bin(ctx, &mut ops, OpCode::IntOr, 16, a, b);
+        let cb = rot_bin(ctx, &mut ops, OpCode::IntRight, 16, rot.clone(), c1(bits));
+        let cbm = rot_bin(ctx, &mut ops, OpCode::IntAnd, 16, cb, Varnode::constant(1, 16));
+        new_cf = rot_bin(ctx, &mut ops, OpCode::IntNotEqual, 1, cbm, Varnode::constant(0, 16));
+        ops.push(
+            PcodeOp::new(OpCode::Subpiece, Some(result.clone()), vec![rot, c1(0)])
+                .with_note(mnem.to_string()),
+        );
+        let top = if rcl {
+            msb_of(ctx, &mut ops, result.clone())
+        } else {
+            msb_of(ctx, &mut ops, orig.clone())
+        };
+        let other = if rcl { new_cf.clone() } else { old_cf.clone() };
+        new_of = rot_bin(ctx, &mut ops, OpCode::IntNotEqual, 1, top, other);
+        // CF is already the old value when the reduced count is zero.
+        gate_cf = Varnode::constant(1, 1);
+    }
+    match (&target, mem_addr) {
+        (ShiftTarget::Reg(dst), _) => {
+            ops.push(PcodeOp::new(OpCode::Copy, Some(dst.clone()), vec![result]));
+        }
+        (ShiftTarget::Mem(_), Some(a)) => {
+            ops.push(PcodeOp::new(OpCode::Store, None, vec![a, result]));
+        }
+        _ => unreachable!(),
+    }
+    merge_flag(ctx, &mut ops, cf(), new_cf, old_cf, &gate_cf);
+    merge_flag(ctx, &mut ops, of(), new_of, old_of, &is_one);
+    ops
+}
+
 fn lift_shift(
     ctx: &mut LiftCtx,
     mnem: &str,
@@ -2969,11 +3114,6 @@ fn lift_shift(
     } else {
         return None;
     };
-    if !matches!(mnem, "shl" | "shr" | "sar") {
-        return Some(vec![PcodeOp::unimplemented(format!(
-            "{mnem}: only immediate register counts are modeled"
-        ))]);
-    }
     let (target, dsz) = if let Some((d, dsz)) = reg {
         (ShiftTarget::Reg(d.as_varnode(dsz)), dsz)
     } else {
@@ -2981,6 +3121,9 @@ fn lift_shift(
         let size = mem.size;
         (ShiftTarget::Mem(mem), size)
     };
+    if matches!(mnem, "rol" | "ror" | "rcl" | "rcr") {
+        return Some(lift_rotate_dyn(ctx, mnem, target, dsz, count, addr, len));
+    }
     Some(lift_shift_dyn(ctx, mnem, target, dsz, count, addr, len))
 }
 
