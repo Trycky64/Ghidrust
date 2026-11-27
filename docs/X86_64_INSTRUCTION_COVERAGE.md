@@ -70,5 +70,8 @@ The IR has no AH register. AH/CH/DH/BH are expanded to pseudo registers (`X86Reg
 
 | ROL/ROR/RCL/RCR by 1, by CL, memory destinations (byte/word/dword/qword), immediate counts 3, 5, 9, 17, 63, 65 on memory | `rotates_by_cl_and_memory_match_native` (validate/semantics) | CF; OF at masked count 1; PF/ZF/SF/AF unchanged; all flags unchanged at masked count 0 |
 | CBW/CWDE/CDQE | `cdq_cqo_match_native` | rax, flags unchanged |
+| POPCNT r16/32/64, reg and [rsi] | `popcnt_lzcnt_tzcnt_bsf_bsr_match_native` | rax, CF PF AF ZF SF OF |
+| LZCNT, TZCNT r16/32/64, reg and [rsi] | same | rax, CF, ZF (OF SF PF AF undefined, not compared) |
+| BSF, BSR r16/32/64, reg and [rsi] | `bsf_bsr_match_native` | rax including the zero-source case (destination unchanged, full 64 bits, as observed on the Zen 3 host), ZF |
 
 Remaining limitations: FS/GS override on string instructions is rejected by the decoder (not implemented: requires decoder segment-prefix plumbing for string operands and a native-comparable FS base); 66h PUSHF/POPF are decoded but not lifted (rare in real code, needs a 16-bit stack slot model); IF/TF/AC and other system flags are not modeled; the FS base was not validated natively; the native tests run only on Windows x86-64 hosts with LAHF/SAHF support.
