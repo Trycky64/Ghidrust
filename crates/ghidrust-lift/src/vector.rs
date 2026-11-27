@@ -335,6 +335,21 @@ impl B<'_> {
                 let c = self.un(OpCode::IntSLess, 1, vec![y, x]);
                 self.all_ones_cmp(c, e)
             }
+            "smax" | "smin" | "umax" | "umin" => {
+                // pick x where (x > y) for max, (x < y) for min; otherwise y.
+                let (op, a, b) = match kind {
+                    "smax" => (OpCode::IntSLess, y.clone(), x.clone()),
+                    "smin" => (OpCode::IntSLess, x.clone(), y.clone()),
+                    "umax" => (OpCode::IntLess, y.clone(), x.clone()),
+                    _ => (OpCode::IntLess, x.clone(), y.clone()),
+                };
+                let c = self.un(op, 1, vec![a, b]);
+                let m = self.all_ones_cmp(c, e);
+                let nm = self.un(OpCode::IntNot, e, vec![m.clone()]);
+                let kx = self.un(OpCode::IntAnd, e, vec![x, m]);
+                let ky = self.un(OpCode::IntAnd, e, vec![y, nm]);
+                self.un(OpCode::IntOr, e, vec![kx, ky])
+            }
             "fadd" => self.fl(OpCode::FloatAdd, e, vec![x, y]),
             "fsub" => self.fl(OpCode::FloatSub, e, vec![x, y]),
             "fmul" => self.fl(OpCode::FloatMult, e, vec![x, y]),
@@ -535,6 +550,18 @@ fn lift_inner(b: &mut B<'_>, base: &str, o: &mut [Opd]) -> Option<()> {
         ("xorpd", "xor", 8),
         ("andnps", "andn", 4),
         ("andnpd", "andn", 8),
+        ("pmaxub", "umax", 1),
+        ("pmaxuw", "umax", 2),
+        ("pmaxud", "umax", 4),
+        ("pminub", "umin", 1),
+        ("pminuw", "umin", 2),
+        ("pminud", "umin", 4),
+        ("pmaxsb", "smax", 1),
+        ("pmaxsw", "smax", 2),
+        ("pmaxsd", "smax", 4),
+        ("pminsb", "smin", 1),
+        ("pminsw", "smin", 2),
+        ("pminsd", "smin", 4),
         ("pcmpeqb", "eq", 1),
         ("pcmpeqw", "eq", 2),
         ("pcmpeqd", "eq", 4),

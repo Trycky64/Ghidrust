@@ -894,6 +894,70 @@ fn rotates_by_cl_and_memory_match_native() {
     }
 }
 
+fn for_mem(v: &mut Vec<Case>, n: (Vec<u8>, Native), m1: u64, m2: u64) {
+    let mem = n.0.last() == Some(&0x06);
+    v.push(case(n, m1, m2, Fault::None, mem));
+}
+
+#[test]
+fn popcnt_lzcnt_tzcnt_bsf_bsr_match_native() {
+    let has_lzcnt = {
+        let r = core::arch::x86_64::__cpuid(0x8000_0001);
+        r.ecx & (1 << 5) != 0
+    };
+    assert!(has_lzcnt, "host lacks LZCNT");
+    assert!(is_x86_feature_detected!("popcnt"));
+    assert!(is_x86_feature_detected!("bmi1"));
+    let mut v = Vec::new();
+    // popcnt: ZF only (CF OF SF AF PF cleared)
+    for n in [
+        native!(0xf3, 0x48, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xb8, 0x06),
+        native!(0xf3, 0x0f, 0xb8, 0x06),
+    ] {
+        for_mem(&mut v, n, ALL, ALL);
+    }
+    // lzcnt / tzcnt: CF and ZF defined; OF SF PF AF undefined
+    for n in [
+        native!(0xf3, 0x48, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xbd, 0x06),
+        native!(0xf3, 0x48, 0x0f, 0xbc, 0x06),
+    ] {
+        for_mem(&mut v, n, CF | ZF, CF | ZF);
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
+fn bsf_bsr_match_native() {
+    // ZF defined; destination unchanged when the source is zero (observed on hardware).
+    let mut v = Vec::new();
+    for n in [
+        native!(0x48, 0x0f, 0xbc, 0xc1),
+        native!(0x0f, 0xbc, 0xc1),
+        native!(0x66, 0x0f, 0xbc, 0xc1),
+        native!(0x48, 0x0f, 0xbd, 0xc1),
+        native!(0x0f, 0xbd, 0xc1),
+        native!(0x66, 0x0f, 0xbd, 0xc1),
+        native!(0x48, 0x0f, 0xbc, 0x06),
+        native!(0x48, 0x0f, 0xbd, 0x06),
+    ] {
+        for_mem(&mut v, n, ZF, ZF);
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
 #[test]
 fn cdq_cqo_match_native() {
     for n in [

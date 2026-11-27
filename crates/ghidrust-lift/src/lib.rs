@@ -1757,6 +1757,11 @@ fn lift_body(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
             }
         }
         // MOVZX / MOVSX / MOVSXD — sized copy through IntZExt / IntSExt.
+        "popcnt" | "lzcnt" | "tzcnt" | "bsf" | "bsr" if parts.len() == 2 => {
+            if let Some(ops) = lift_bitcount(ctx, mnem, parts[0], parts[1], addr, len) {
+                return ops;
+            }
+        }
         "movzx" | "movsx" | "movsxd" if parts.len() == 2 => {
             let opcode = if mnem == "movzx" {
                 OpCode::IntZExt
@@ -3091,6 +3096,136 @@ fn lift_rotate_dyn(
     merge_flag(ctx, &mut ops, cf(), new_cf, old_cf, &gate_cf);
     merge_flag(ctx, &mut ops, of(), new_of, old_of, &is_one);
     ops
+}
+
+fn rot_bin_zext(ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode, size: u32) -> Varnode {
+    let out = ctx.take_unique(size);
+    ops.push(PcodeOp::new(OpCode::IntZExt, Some(out.clone()), vec![v]));
+    out
+}
+
+/// Population count of `v` (size `sz` bytes) with the SWAR sequence.
+fn popcount_ops(ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode, sz: u32) -> Varnode {
+    let m = |pat: u64| Varnode::constant(pat & (u64::MAX >> (64 - sz * 8)), sz);
+    let c1 = |n: u64| Varnode::constant(n, 1);
+    let h = rot_bin(ctx, ops, OpCode::IntRight, sz, v.clone(), c1(1));
+    let h = rot_bin(ctx, ops, OpCode::IntAnd, sz, h, m(0x5555_5555_5555_5555));
+    let x = rot_bin(ctx, ops, OpCode::IntSub, sz, v, h);
+    let lo = rot_bin(ctx, ops, OpCode::IntAnd, sz, x.clone(), m(0x3333_3333_3333_3333));
+    let hi = rot_bin(ctx, ops, OpCode::IntRight, sz, x, c1(2));
+    let hi = rot_bin(ctx, ops, OpCode::IntAnd, sz, hi, m(0x3333_3333_3333_3333));
+    let x = rot_bin(ctx, ops, OpCode::IntAdd, sz, lo, hi);
+    let sh = rot_bin(ctx, ops, OpCode::IntRight, sz, x.clone(), c1(4));
+    let x = rot_bin(ctx, ops, OpCode::IntAdd, sz, x, sh);
+    let x = rot_bin(ctx, ops, OpCode::IntAnd, sz, x, m(0x0f0f_0f0f_0f0f_0f0f));
+    let x = rot_bin(ctx, ops, OpCode::IntMult, sz, x, m(0x0101_0101_0101_0101));
+    rot_bin(ctx, ops, OpCode::IntRight, sz, x, c1((sz * 8 - 8) as u64))
+}
+
+/// Count of leading zero bits of `v` (size `sz`); `bits` for zero input.
+fn lzcount_ops(ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode, sz: u32) -> Varnode {
+    let mut x = v;
+    let mut sh = 1u64;
+    while sh < (sz * 8) as u64 {
+        let t = rot_bin(ctx, ops, OpCode::IntRight, sz, x.clone(), Varnode::constant(sh, 1));
+        x = rot_bin(ctx, ops, OpCode::IntOr, sz, x, t);
+        sh *= 2;
+    }
+    let pc = popcount_ops(ctx, ops, x, sz);
+    rot_bin(ctx, ops, OpCode::IntSub, sz, Varnode::constant((sz * 8) as u64, sz), pc)
+}
+
+/// Count of trailing zero bits of `v`; `bits` for zero input.
+fn tzcount_ops(ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode, sz: u32) -> Varnode {
+    let n = ctx.take_unique(sz);
+    ops.push(PcodeOp::new(OpCode::IntNot, Some(n.clone()), vec![v.clone()]));
+    let m1 = rot_bin(ctx, ops, OpCode::IntSub, sz, v, Varnode::constant(1, sz));
+    let t = rot_bin(ctx, ops, OpCode::IntAnd, sz, n, m1);
+    popcount_ops(ctx, ops, t, sz)
+}
+
+/// POPCNT, LZCNT, TZCNT, BSF, BSR (r16/32/64, register or memory source).
+fn lift_bitcount(
+    ctx: &mut LiftCtx,
+    mnem: &str,
+    dst: &str,
+    src: &str,
+    addr: u64,
+    len: u8,
+) -> Option<Vec<PcodeOp>> {
+    let (d, sz) = parse_reg(dst)?;
+    if sz < 2 {
+        return None;
+    }
+    let dstv = d.as_varnode(sz);
+    let mut ops = Vec::new();
+    let srcv = if let Some((s, ssz)) = parse_reg(src) {
+        if ssz != sz {
+            return None;
+        }
+        let u = ctx.take_unique(sz);
+        ops.push(PcodeOp::new(OpCode::Copy, Some(u.clone()), vec![s.as_varnode(sz)]));
+        u
+    } else {
+        let mem = parse_mem(src)?;
+        let (o, v) = load_from(ctx, &mem, sz, addr, len);
+        ops.extend(o);
+        v
+    };
+    let bits = (sz * 8) as u64;
+    let zero1 = Varnode::constant(0, 1);
+    let src_zero = rot_bin(ctx, &mut ops, OpCode::IntEqual, 1, srcv.clone(), Varnode::constant(0, sz));
+    match mnem {
+        "popcnt" => {
+            let r = popcount_ops(ctx, &mut ops, srcv, sz);
+            ops.push(PcodeOp::new(OpCode::Copy, Some(dstv), vec![r]).with_note("popcnt"));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(zf()), vec![src_zero]));
+            for f in [cf(), of(), sf(), af(), pf()] {
+                ops.push(PcodeOp::new(OpCode::Copy, Some(f), vec![zero1.clone()]));
+            }
+        }
+        "tzcnt" | "lzcnt" => {
+            let r = if mnem == "tzcnt" {
+                tzcount_ops(ctx, &mut ops, srcv, sz)
+            } else {
+                lzcount_ops(ctx, &mut ops, srcv, sz)
+            };
+            let rz = rot_bin(ctx, &mut ops, OpCode::IntEqual, 1, r.clone(), Varnode::constant(0, sz));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(dstv), vec![r]).with_note(mnem.to_string()));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![src_zero]));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(zf()), vec![rz]));
+        }
+        _ => {
+            // BSF / BSR: destination unchanged when the source is zero.
+            let r = if mnem == "bsf" {
+                tzcount_ops(ctx, &mut ops, srcv, sz)
+            } else {
+                let lz = lzcount_ops(ctx, &mut ops, srcv, sz);
+                rot_bin(ctx, &mut ops, OpCode::IntSub, sz, Varnode::constant(bits - 1, sz), lz)
+            };
+            // With a zero source the destination is architecturally undefined; real
+            // CPUs (AMD Zen 3 measured) leave the whole 64-bit register unchanged,
+            // so a 32-bit form is modeled at 64-bit width.
+            let (wsz, dstv) = if sz == 4 { (8, d.as_varnode(8)) } else { (sz, dstv) };
+            let r = if wsz != sz {
+                rot_bin_zext(ctx, &mut ops, r, wsz)
+            } else {
+                r
+            };
+            let old = ctx.take_unique(wsz);
+            ops.push(PcodeOp::new(OpCode::Copy, Some(old.clone()), vec![dstv.clone()]));
+            let nzb = ctx.take_unique(1);
+            ops.push(PcodeOp::new(OpCode::BoolNegate, Some(nzb.clone()), vec![src_zero.clone()]));
+            let nzw = ctx.take_unique(wsz);
+            ops.push(PcodeOp::new(OpCode::IntZExt, Some(nzw.clone()), vec![nzb]));
+            let diff = rot_bin(ctx, &mut ops, OpCode::IntSub, wsz, r, old.clone());
+            let scaled = rot_bin(ctx, &mut ops, OpCode::IntMult, wsz, diff, nzw);
+            let fin = rot_bin(ctx, &mut ops, OpCode::IntAdd, wsz, old, scaled);
+            ops.push(PcodeOp::new(OpCode::Copy, Some(dstv), vec![fin]).with_note(mnem.to_string()));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(zf()), vec![src_zero]));
+        }
+    }
+    Some(ops)
 }
 
 fn lift_shift(
