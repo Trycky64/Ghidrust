@@ -1313,6 +1313,9 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
     // multi-sink CFGs where the case bodies don't share a real join), we
     // bail out with `u32::MAX` — callers treat that as "no post-dominator"
     // rather than fabricating a bogus join.
+    // A non-converged `pdom` can contain cycles; a finger walk longer than the node
+    // count has looped.
+    let mut fuel = pdom.len().saturating_mul(2).saturating_add(2);
     while b1 != b2 {
         let mut advanced = false;
         while rpo_of[b1 as usize] > rpo_of[b2 as usize] {
@@ -1322,6 +1325,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b1 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         while rpo_of[b2 as usize] > rpo_of[b1 as usize] {
             let next = pdom[b2 as usize];
@@ -1330,6 +1337,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b2 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         if !advanced {
             return u32::MAX;
@@ -2569,5 +2580,12 @@ mod tests {
         if let Err(e) = result {
             std::panic::resume_unwind(e);
         }
+    }
+
+    #[test]
+    fn intersect_pdom_terminates_on_cyclic_pdom() {
+        let pdom = [1, 0, 2];
+        let rpo_of = [5, 6, 1];
+        assert_eq!(intersect_pdom(&pdom, &rpo_of, 0, 2), u32::MAX);
     }
 }
