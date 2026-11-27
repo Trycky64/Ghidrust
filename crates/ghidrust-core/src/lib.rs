@@ -96,7 +96,8 @@ pub use macho::{is_macho, load_macho, tiny_x64_bytes as macho_tiny_x64_bytes};
 pub use pe_functions::{
     create_function, create_function_with_kind, functions_from_runtime, grow_function,
     grow_function_report, parse_export_code_vas, parse_runtime_functions,
-    runtime_function_containing, GrowBudget, GrowReport, GrowStop, RuntimeFunction,
+    parse_runtime_functions_report, runtime_function_containing, GrowBudget, GrowReport, GrowStop,
+    RejectedRuntimeFunction, RuntimeFunction, RuntimeFunctionParseReport,
 };
 pub use process::{
     launch_command_line, live_process_info_json, process_attach, process_attach_opts,

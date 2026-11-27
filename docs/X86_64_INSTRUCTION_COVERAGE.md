@@ -1,0 +1,71 @@
+# x86-64 decoder and lifting coverage
+
+This matrix describes evidence in the hand-written x86-64 decoder and the current IR lifter. The five evidence columns are intentionally separate: a mnemonic table entry does not mean that bytes decode correctly, lifting is meaningful, semantics are validated, or the final decompiler output is correct.
+
+- **Recognized**: an opcode/form branch exists in the decoder.
+- **Decoded correctly**: representative byte-level tests verify opcode, operands, and length.
+- **Lifted**: the instruction's modeled effects are expressed as IR; `Unimplemented` means unsupported.
+- **Semantically validated**: an IR evaluator is compared with native x86-64 execution for the listed inputs and forms.
+- **End-to-end validated**: machine bytes pass through CFG/SSA/structuring and final pseudocode is checked for semantics.
+
+| Family / forms | Recognized | Decode tests | Lifted | Semantically validated | End-to-end validated / limitations |
+|---|---|---|---|---|---|
+| Selected integer moves, LEA, MOVZX/MOVSX/MOVSXD | Yes, selected | Yes, selected widths and address forms | Partial | No general differential suite | No; subregister merge/zero-extension semantics are not yet modeled comprehensively. |
+| ADD/ADC/SUB/SBB/CMP/TEST and AND/OR/XOR | Yes, selected scalar forms | Yes, selected forms | Yes, selected register/register, register/immediate and register/memory forms | Partial: native differential checks validate CF/OF/PF/ZF/SF/AF for 8/16/32/64-bit register forms of ADD/ADC/SUB/SBB and defined logical flags, but do not compare destination values or parent-register effects; ADC/SBB cover both incoming CF values; AF is deliberately left untouched for logical ops | No complete CFG-to-pseudocode differential validation. |
+| INC/DEC/NEG | Yes, selected forms | Yes | Yes for selected register forms | Partial: native differential checks all six status flags and CF preservation on 8/16/32/64-bit register forms, but do not compare destination values or parent-register effects | No full decompiler output validation. Memory forms and exhaustive encodings are not covered. |
+| Jcc / SETcc | Yes, selected condition codes | Yes, selected | Yes; all 16 common Jcc predicates use the relevant flag formulas; SETcc writes a byte | Predicate truth tables validated for all 32 CF/PF/ZF/SF/OF combinations | A synthetic CMP/JL byte sequence was traced through Stage-1 to structured pseudocode with both return paths preserved. This is not exhaustive pseudocode differential validation. CMOVcc is explicitly unimplemented because conditional destination semantics were previously dropped. |
+| SHL/SHR/SAR | Yes, D0-D3 and C0/C1, register and memory | Yes | Yes: immediate/1/CL counts, register and memory destinations, count masked to 5 (6 for 64-bit) bits | Yes, native compared (see P1 table) | OF is only defined for masked count 1 and AF is undefined; the IR leaves them unchanged otherwise. Not end-to-end validated. |
+| ROL/ROR/RCL/RCR | Yes, selected decode branches | Partial | No; explicit unsupported status | No | No; carry-through rotations and defined/preserved/undefined flags are not fully represented. |
+| MUL/IMUL/DIV/IDIV | Yes, selected | Yes, selected | Partial for two/three-operand IMUL result; implicit double-width forms are explicitly unsupported | No | No; overflow flags and implicit high/quotient/remainder effects remain incomplete. |
+| Flag manipulation: CLC/STC/CMC/CLD/STD | Yes | Selected | Yes, direct flag definitions | IR behavior unit-tested | No full pseudocode check. |
+| LAHF/SAHF, PUSHF/POPF (64-bit) | Yes (66h forms decode as pushfw/popfw, not lifted) | Yes | Yes | Native compared | IF is modeled as constant 1 on PUSHF and ignored on POPF; TF/AC/NT/RF/IOPL/ID/VM are not modeled. |
+| Address-size override 67h in long mode | Yes | Yes, memory operands and string instructions | Yes: 32-bit wrap then zero-extension | Native compared for [esi], [esi+disp], LEA with wrap, and string instructions using ESI/EDI/ECX | Upper register halves are ignored as architecturally required. |
+| REX, legacy prefixes, 15-byte limit | Yes | Tests cover REX invalidation, group-1 ordering and length bound | Selected effects only | No exhaustive prefix validity proof | No. Duplicate and invalid prefix combinations still need a systematic audit. |
+| Legacy SSE/SSE2 | Partial | Selected forms | No general vector IR semantics | No | No. A decoded SIMD mnemonic is not treated as supported unless lifted. |
+| SSE3/SSSE3/SSE4.x, VEX/AVX/AVX2, EVEX/AVX-512, x87/MMX, broad BMI | No verified complete coverage | No complete matrix | No | No | No. These families remain outside the validated subset. |
+
+## Current validation evidence
+
+All executable validation used the Windows Job Object watchdog from the preserved stable install, with a 4 GiB hard job cap. The integrated CPU-only run passed 112 decode tests, 29 lift tests, 14 SSA tests, and 50 decomp tests, plus 1 decomp doctest. Peak job committed memory was 967,364,608 bytes (about 923 MiB); system commit peaked at 44,074,065,920 bytes during that run. `ghidrust-decomp` GPU dependencies remain optional and its module/exports are now correctly gated behind the `gpu` feature so `--no-default-features` tests the CPU pipeline.
+
+Native differential tests in the lift crate currently exercise synthetic scalar instructions, not third-party binaries: ADD/SUB use 9 operand pairs at each of four widths; ADC/SBB use the same pairs at each width and both incoming CF values; AND/OR/XOR/TEST use 6 pairs at each width; INC/DEC/NEG use 10 values at each width and both initial CF states. This is 552 native instruction executions, compared against the lifted IR evaluator. The Jcc table test covers 16 conditions for all 32 combinations of CF/PF/ZF/SF/OF. These are semantic tests for these modeled operations only, not an ISA coverage percentage.
+
+The initial default-feature decomp build attempted the optional WGPU dependency and failed under the cap before tests; the CPU-only rerun avoided that dependency and passed. The CPU Stage-1 path now has one byte-to-pseudocode CMP/JL regression test. Broad end-to-end semantic equivalence and destination-value differential checks remain unverified. The targeted Clippy command did not finish because linting the workspace decoder dependency surfaced eight pre-existing hard errors in unrelated files (allocator raw-pointer API and AArch64 range checks, among others); workspace-wide Clippy therefore remains blocked.
+
+## Architectural references
+
+- [Intel 64 and IA-32 Architectures Software Developer's Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html), particularly Volume 1 flag definitions and Volume 2 instruction entries.
+- [AMD64 Architecture Programmer's Manual](https://docs.amd.com/api/khub/documents/68GKiN0gMEd6bMddsmhPwg/content), particularly Volume 3 instruction descriptions and encoding rules.
+
+## Scalar semantics validated against native execution (P1)
+
+Measured by `crates/ghidrust-lift/tests/native_diff.rs`: the same bytes are decoded, lifted, interpreted by a test machine and executed natively via `asm!` (Windows x86-64 only, baseline ISA, run under the memory guard). Compared: rax/rcx/rdx (full 64 bits, so parent-register preservation and 32-bit zero extension), the architecturally defined flags per instruction, and memory unchanged. Instructions that would raise #DE are never executed natively; the lifted IR must emit a taken `Trap` exactly when the reference predicate says #DE.
+
+| Instruction | Forms validated | Flags compared |
+| --- | --- | --- |
+| CMOVcc (16 cc) | r16/r32/r64 from reg and from [rsi] | all status flags unchanged |
+| SETcc (16 cc) | r/m8 = al | all unchanged, upper rax preserved |
+| MUL, IMUL (1 operand) | r8/16/32/64 and [rsi] | CF, OF |
+| DIV, IDIV | r8/16/32/64, [rsi] qword/dword; #DE for zero divisor and quotient overflow (incl. MIN/-1) | none (all undefined) |
+| IMUL (2 and 3 operand) | r16/32/64, [rsi], imm8/imm32 | CF, OF |
+| SHL, SHR, SAR | reg, imm8 counts below operand width, 8/16/32/64 | CF, SF, ZF, PF; OF at count 1 |
+| ROL, ROR, RCL, RCR | reg, imm8, 8/16/32/64 including counts equal to or above the width | CF; OF at count 1; SF/ZF/PF/AF unchanged |
+| CDQ, CQO | native compared | unchanged |
+
+### Additions (second P1 pass)
+
+| Instruction | Forms validated natively | Compared |
+| --- | --- | --- |
+| TEST AL/AX/EAX/RAX, imm (A8/A9) | imm8, imm16, imm32, sign-extended imm32 to RAX | CF PF ZF SF OF, rax |
+| JMP [rip+disp] (FF /4, with and without REX.W) | decode and lift only (not executed): target address and 8-byte load | not applicable |
+| LAHF, SAHF | all flag combinations; needs CPUID.80000001H:ECX.LAHF-SAHF, asserted by the test | rax, flags (SAHF leaves OF) |
+| PUSHF, POPF | pushed value (bits 0,1,2,4,6,7,10,11 and IF), stack balance; POPF fed sanitized values only | CF PF AF ZF SF DF OF; excluded: TF/AC/NT/RF/IOPL/ID (POPF with TF would single-step) |
+| SHL/SHR/SAR by 1, by CL, count 0, counts above width | register r8/16/32/64 and memory byte/word/dword/qword; imm counts 9, 12, 17, 31, 33, 65 | CF PF ZF SF; OF at masked count 1; all flags unchanged at masked count 0 |
+| AH/CH/DH/BH operands | MOV, MOVZX/MOVSX source, ADD/SUB/CMP/AND/OR/XOR/TEST, imm forms; parent bits preserved | rax/rcx/rdx full 64 bits, flags |
+| GS-relative memory (65h) | gs:[disp32], gs:[rsi], gs:[rsi+disp] against the real TEB; LEA ignores the segment | rax and flags |
+| FS-relative memory (64h) | decode and lift only, with a synthetic base register `seg_off::FS`; not executed (Windows x64 user FS base is not guaranteed) | not applicable |
+| MOVS/CMPS/STOS/LODS/SCAS b/w/d/q, with and without REP/REPE/REPNE | direction flag clear and set; counts 0, 1, 3, 5; matching and mismatching buffers; 67h variants via ESI/EDI/ECX with garbage in the upper halves | rax rcx rsi rdi, flags, all buffer bytes |
+
+The IR has no AH register. AH/CH/DH/BH are expanded to pseudo registers (`X86Reg::Ah..Bh`, register offsets 16..19) read with `Subpiece` and written back by masking and merging into the parent 64-bit register. REP string instructions are modeled as the architectural loop (count test, one element, decrement, ZF test for CMPS/SCAS, branch back to the instruction). Segment bases are the register-space varnodes `seg_off::FS` (0x20) and `seg_off::GS` (0x21).
+
+Remaining limitations: FS/GS override on string instructions is rejected by the decoder; rotates by CL, rotates with memory destination and RCL/RCR by CL are `Unimplemented`; 66h PUSHF/POPF are decoded but not lifted; IF/TF/AC and other system flags are not modeled; the FS base was not validated natively; CBW/CWDE/CDQE are not natively compared; the native tests run only on Windows x86-64 hosts with LAHF/SAHF support.

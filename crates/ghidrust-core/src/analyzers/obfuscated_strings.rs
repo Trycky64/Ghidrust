@@ -725,7 +725,9 @@ mod tests {
             ..Default::default()
         };
         let hits = recover_obfuscated_strings(&prog, &static_only);
-        assert!(hits.iter().all(|hit| hit.kind == ObfuscatedStringKind::StaticHint));
+        assert!(hits
+            .iter()
+            .all(|hit| hit.kind == ObfuscatedStringKind::StaticHint));
         assert!(hits.iter().any(|hit| hit.value == "first!"));
 
         let none = RecoverStringsOpts {

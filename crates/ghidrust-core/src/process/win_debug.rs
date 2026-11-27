@@ -238,7 +238,11 @@ impl DebugSession {
         }
     }
 
-    fn send<T>(&self, build: impl FnOnce(Sender<T>) -> PumpCmd, timeout: Duration) -> Result<T, ProcessError>
+    fn send<T>(
+        &self,
+        build: impl FnOnce(Sender<T>) -> PumpCmd,
+        timeout: Duration,
+    ) -> Result<T, ProcessError>
     where
         T: Send + 'static,
     {
@@ -603,7 +607,9 @@ fn pump_loop(
                     let mut our_bp = false;
                     let mut bp_id = None;
                     let check_addr = addr.saturating_sub(1); // RIP often after INT3
-                    if let Some(&id) = addr_to_id.get(&check_addr).or_else(|| addr_to_id.get(&addr))
+                    if let Some(&id) = addr_to_id
+                        .get(&check_addr)
+                        .or_else(|| addr_to_id.get(&addr))
                     {
                         if let Some(bp) = bps.get_mut(&id) {
                             our_bp = true;
@@ -614,11 +620,7 @@ fn pump_loop(
                                 let _ = e;
                             } else {
                                 unsafe {
-                                    let _ = FlushInstructionCache(
-                                        process,
-                                        bp.addr as *const u8,
-                                        1,
-                                    );
+                                    let _ = FlushInstructionCache(process, bp.addr as *const u8, 1);
                                 }
                             }
                             // Back up RIP onto the restored instruction.
@@ -874,26 +876,23 @@ fn handle_cmd(
         PumpCmd::SetContext { tid, regs, reply } => {
             let _ = reply.send(set_thread_regs(tid, &regs));
         }
-        PumpCmd::StepInto { tid, reply } => {
-            match set_tf(tid, true) {
-                Ok(()) => {
-                    if let Some(ev) = pending.take() {
-                        unsafe {
-                            let _ =
-                                ContinueDebugEvent(ev.dw_process_id, ev.dw_thread_id, DBG_CONTINUE);
-                        }
+        PumpCmd::StepInto { tid, reply } => match set_tf(tid, true) {
+            Ok(()) => {
+                if let Some(ev) = pending.take() {
+                    unsafe {
+                        let _ = ContinueDebugEvent(ev.dw_process_id, ev.dw_thread_id, DBG_CONTINUE);
                     }
-                    *stopped = false;
-                    let mut g = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    g.run_state = super::session::RunState::Running;
-                    g.last_stop = None;
-                    let _ = reply.send(Ok(()));
                 }
-                Err(e) => {
-                    let _ = reply.send(Err(e));
-                }
+                *stopped = false;
+                let mut g = shared.lock().unwrap_or_else(|e| e.into_inner());
+                g.run_state = super::session::RunState::Running;
+                g.last_stop = None;
+                let _ = reply.send(Ok(()));
             }
-        }
+            Err(e) => {
+                let _ = reply.send(Err(e));
+            }
+        },
         PumpCmd::StepOver { tid, reply } => {
             // Prefer TF for simplicity (step-over = step-into for non-call; call handling: TF too).
             // Full call-skip would need length disasm; TF is honest MVP.
@@ -1105,7 +1104,11 @@ fn insn_preview(process: HANDLE, rip: u64) -> Option<String> {
     Some(r.hex)
 }
 
-fn unwind_stack(process: HANDLE, tid: u32, max_frames: usize) -> Result<Vec<StackFrame>, ProcessError> {
+fn unwind_stack(
+    process: HANDLE,
+    tid: u32,
+    max_frames: usize,
+) -> Result<Vec<StackFrame>, ProcessError> {
     let regs = get_thread_regs(tid)?;
     let mut frames = Vec::new();
     let mut rip = regs.rip;

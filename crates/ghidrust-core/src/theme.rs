@@ -683,31 +683,40 @@ fn modern_colors(mode: ThemeMode) -> M3Tokens {
 /// - `ThemeMode::Dark`  → `data-ac-gas="neon"`
 /// - `ThemeMode::Light` → `data-ac-gas="amber"`
 fn future_console_colors(mode: ThemeMode) -> M3Tokens {
-    let (screen, screen_raised, screen_well, amber_100, amber_90, amber_70, amber_50, amber_30, on_fill) =
-        match mode {
-            ThemeMode::Dark => (
-                [0x10, 0x06, 0x00],
-                [0x1B, 0x0C, 0x02],
-                [0x06, 0x02, 0x00],
-                [0xFF, 0xA8, 0x6D],
-                [0xFF, 0x6B, 0x08],
-                [0xDD, 0x58, 0x00],
-                [0xAB, 0x45, 0x00],
-                [0x5B, 0x25, 0x00],
-                [0x1E, 0x0C, 0x00],
-            ),
-            ThemeMode::Light => (
-                [0x0D, 0x07, 0x00],
-                [0x17, 0x0E, 0x02],
-                [0x06, 0x02, 0x00],
-                [0xFF, 0xD0, 0x52],
-                [0xFF, 0xAE, 0x1E],
-                [0xCD, 0x88, 0x17],
-                [0x8D, 0x5B, 0x10],
-                [0x4A, 0x2F, 0x08],
-                [0x1A, 0x0E, 0x00],
-            ),
-        };
+    let (
+        screen,
+        screen_raised,
+        screen_well,
+        amber_100,
+        amber_90,
+        amber_70,
+        amber_50,
+        amber_30,
+        on_fill,
+    ) = match mode {
+        ThemeMode::Dark => (
+            [0x10, 0x06, 0x00],
+            [0x1B, 0x0C, 0x02],
+            [0x06, 0x02, 0x00],
+            [0xFF, 0xA8, 0x6D],
+            [0xFF, 0x6B, 0x08],
+            [0xDD, 0x58, 0x00],
+            [0xAB, 0x45, 0x00],
+            [0x5B, 0x25, 0x00],
+            [0x1E, 0x0C, 0x00],
+        ),
+        ThemeMode::Light => (
+            [0x0D, 0x07, 0x00],
+            [0x17, 0x0E, 0x02],
+            [0x06, 0x02, 0x00],
+            [0xFF, 0xD0, 0x52],
+            [0xFF, 0xAE, 0x1E],
+            [0xCD, 0x88, 0x17],
+            [0x8D, 0x5B, 0x10],
+            [0x4A, 0x2F, 0x08],
+            [0x1A, 0x0E, 0x00],
+        ),
+    };
 
     M3Tokens {
         mode,
@@ -818,19 +827,31 @@ mod tests {
         assert_eq!(future.density.button_padding, [FibScale::XL, FibScale::LG]);
         assert_eq!(classic.density.win_md, [FibScale::XL8, FibScale::XL7]);
 
-        assert!(matches!(classic.state_layers.hover, HoverFill::PrimaryGamma(_)));
+        assert!(matches!(
+            classic.state_layers.hover,
+            HoverFill::PrimaryGamma(_)
+        ));
         assert!(matches!(
             modern.state_layers.hover,
             HoverFill::PrimaryContainerGamma(_)
         ));
-        assert!(matches!(future.state_layers.hover, HoverFill::SurfaceBright));
-        assert!(matches!(future.elevation.popup_shadow, ElevationShadow::None));
+        assert!(matches!(
+            future.state_layers.hover,
+            HoverFill::SurfaceBright
+        ));
+        assert!(matches!(
+            future.elevation.popup_shadow,
+            ElevationShadow::None
+        ));
         assert!(matches!(
             classic.elevation.popup_shadow,
             ElevationShadow::Level2
         ));
 
-        assert_eq!(theme_tokens(AppearanceTheme::Modern, ThemeMode::Dark), modern.colors);
+        assert_eq!(
+            theme_tokens(AppearanceTheme::Modern, ThemeMode::Dark),
+            modern.colors
+        );
     }
 
     #[test]

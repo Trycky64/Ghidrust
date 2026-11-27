@@ -54,7 +54,8 @@ pub fn find_aob(hay: &[u8], pat: &[Option<u8>]) -> Vec<usize> {
 
 #[cfg(windows)]
 fn find_module<'a>(mods: &'a [ModuleInfo], va: u64) -> Option<&'a ModuleInfo> {
-    mods.iter().find(|m| va >= m.base && va < m.base.wrapping_add(m.size))
+    mods.iter()
+        .find(|m| va >= m.base && va < m.base.wrapping_add(m.size))
 }
 
 pub struct ScanOpts {
@@ -89,18 +90,10 @@ impl Default for ScanOpts {
 }
 
 #[cfg(windows)]
-pub fn process_scan(
-    handle: HANDLE,
-    pid: u32,
-    opts: &ScanOpts,
-) -> Result<ScanResult, ProcessError> {
+pub fn process_scan(handle: HANDLE, pid: u32, opts: &ScanOpts) -> Result<ScanResult, ProcessError> {
     let mods = win_observe::modules(handle, pid)?;
     let regions = win_observe::regions(handle, 4096)?;
-    let aob = opts
-        .aob
-        .as_deref()
-        .map(parse_aob)
-        .transpose()?;
+    let aob = opts.aob.as_deref().map(parse_aob).transpose()?;
     let string_bytes = opts.string.as_ref().map(|s| {
         if opts.utf16 {
             s.encode_utf16()
@@ -126,7 +119,10 @@ pub fn process_scan(
                         m.name.eq_ignore_ascii_case(mod_name)
                             || m.path
                                 .as_deref()
-                                .map(|p| p.to_ascii_lowercase().ends_with(&mod_name.to_ascii_lowercase()))
+                                .map(|p| {
+                                    p.to_ascii_lowercase()
+                                        .ends_with(&mod_name.to_ascii_lowercase())
+                                })
                                 .unwrap_or(false)
                     })
                     .unwrap_or(false)
@@ -239,7 +235,11 @@ pub fn eval_watch_expr(
 ) -> Result<WatchResult, ProcessError> {
     let mods = win_observe::modules(handle, pid).unwrap_or_default();
     let mut steps = Vec::new();
-    let mut parts: Vec<&str> = expr.split("->").map(str::trim).filter(|s| !s.is_empty()).collect();
+    let mut parts: Vec<&str> = expr
+        .split("->")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
     if parts.is_empty() {
         return Err(ProcessError::new(
             ProcessErrorCode::InvalidArgument,
@@ -405,9 +405,13 @@ fn parse_offset_token(tok: &str) -> Result<u64, ProcessError> {
 fn resolve_token(tok: &str, mods: &[ModuleInfo], _base: Option<u64>) -> Result<u64, ProcessError> {
     let tok = tok.trim();
     if let Some((mod_name, rva_s)) = tok.split_once('+') {
-        if !mod_name.chars().all(|c| c.is_ascii_hexdigit() || c == 'x' || c == 'X')
+        if !mod_name
+            .chars()
+            .all(|c| c.is_ascii_hexdigit() || c == 'x' || c == 'X')
             || mod_name.contains('.')
-            || mod_name.chars().any(|c| c.is_alphabetic() && c != 'x' && c != 'X')
+            || mod_name
+                .chars()
+                .any(|c| c.is_alphabetic() && c != 'x' && c != 'X')
         {
             // module+rva form when left side looks like a name
             if mod_name.chars().any(|c| c.is_alphabetic()) {

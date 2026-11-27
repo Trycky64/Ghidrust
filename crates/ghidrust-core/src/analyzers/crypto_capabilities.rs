@@ -596,16 +596,23 @@ mod tests {
             0x5000,
             vec![
                 0xb9, 0x79, 0x37, 0x9e, // TEA delta
-                0xc1, 0xe0, 0x04, 0xc1, 0xe1, 0x05, 0x31, 0xc0, 0x33, 0xc9,
-                0xb8, 0x01, 0x68, 0x00, 0x00, // CALG_RC4
-                0x00, 0x01, 0x00, 0x00, 0x25, 0xff, 0x00, 0x00, 0x00,
-                0x31, 0xc0, 0x33, 0xc9, 0x34, 0x12,
+                0xc1, 0xe0, 0x04, 0xc1, 0xe1, 0x05, 0x31, 0xc0, 0x33, 0xc9, 0xb8, 0x01, 0x68, 0x00,
+                0x00, // CALG_RC4
+                0x00, 0x01, 0x00, 0x00, 0x25, 0xff, 0x00, 0x00, 0x00, 0x31, 0xc0, 0x33, 0xc9, 0x34,
+                0x12,
             ],
             true,
         ));
         let hits = scan_crypto_capabilities(&prog, Some("encrypt"));
-        assert!(hits.iter().any(|hit| hit.capability.contains("TEA/XTEA")), "{hits:?}");
-        assert!(hits.iter().any(|hit| hit.capability.contains("RC4 KSA/PRGA")), "{hits:?}");
+        assert!(
+            hits.iter().any(|hit| hit.capability.contains("TEA/XTEA")),
+            "{hits:?}"
+        );
+        assert!(
+            hits.iter()
+                .any(|hit| hit.capability.contains("RC4 KSA/PRGA")),
+            "{hits:?}"
+        );
         assert!(
             hits.iter().any(|hit| hit.capability.contains("CALG_RC4")),
             "{hits:?}"

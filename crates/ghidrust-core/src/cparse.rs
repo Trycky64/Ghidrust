@@ -400,36 +400,25 @@ impl Parser {
     fn parse_type_spec(&mut self) -> String {
         let mut parts = Vec::new();
         const KW: &[&str] = &[
-            "const",
-            "volatile",
-            "unsigned",
-            "signed",
-            "struct",
-            "enum",
-            "union",
-            "int",
-            "char",
-            "short",
-            "long",
-            "void",
-            "float",
-            "double",
-            "size_t",
-            "uint8_t",
-            "uint16_t",
-            "uint32_t",
-            "uint64_t",
-            "int8_t",
-            "int16_t",
-            "int32_t",
-            "int64_t",
+            "const", "volatile", "unsigned", "signed", "struct", "enum", "union", "int", "char",
+            "short", "long", "void", "float", "double", "size_t", "uint8_t", "uint16_t",
+            "uint32_t", "uint64_t", "int8_t", "int16_t", "int32_t", "int64_t",
         ];
         while let Some(t) = self.peek() {
             let continue_ident = is_ident(t)
                 && (parts.is_empty()
                     || matches!(
                         parts.last().map(String::as_str),
-                        Some("struct" | "enum" | "union" | "unsigned" | "signed" | "long" | "short" | "const")
+                        Some(
+                            "struct"
+                                | "enum"
+                                | "union"
+                                | "unsigned"
+                                | "signed"
+                                | "long"
+                                | "short"
+                                | "const"
+                        )
                     ));
             if KW.contains(&t) || continue_ident {
                 parts.push(self.bump().unwrap());
@@ -493,7 +482,10 @@ mod tests {
         assert!(w.members.iter().any(|m| m.name == "name"));
         let d = types.iter().find(|t| t.name == "draw").unwrap();
         assert_eq!(d.kind, "prototype");
-        assert!(d.members.iter().any(|m| m.ty.contains("Widget") || m.name.contains("w") || m.ty.contains("int")));
+        assert!(d
+            .members
+            .iter()
+            .any(|m| m.ty.contains("Widget") || m.name.contains("w") || m.ty.contains("int")));
         let c = types.iter().find(|t| t.name == "Color").unwrap();
         assert!(c.members.iter().any(|m| m.name == "RED"));
     }

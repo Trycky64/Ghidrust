@@ -23,6 +23,7 @@ pub mod emit_tokens;
 pub mod expr_fold;
 pub mod ghidra_oracle;
 pub mod goto_histogram;
+#[cfg(feature = "gpu")]
 pub mod gpu_decompile;
 pub mod ir_emit;
 pub mod stage1;
@@ -97,6 +98,7 @@ pub fn stage1_commit_strings(stage1: &Stage1Result) -> (String, Vec<String>, Vec
     (ret, params, locals)
 }
 
+#[cfg(feature = "gpu")]
 pub use gpu_decompile::{
     bench_vram_decompile_vs_cpu, classic_mnemonic_to_op, decode_gdecomp_pseudo_c,
     encode_gdecomp_dump, equivalence_multipass_vs_classic_code, gpu_decompile_code_to_file,

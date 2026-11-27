@@ -48,7 +48,11 @@ impl ProcessSession {
             session_id,
             pid,
             mode,
-            capabilities: mode.capabilities().iter().map(|s| (*s).to_string()).collect(),
+            capabilities: mode
+                .capabilities()
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
             run_state,
             advisory: None,
         }

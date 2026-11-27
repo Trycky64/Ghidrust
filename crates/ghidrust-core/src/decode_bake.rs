@@ -1512,7 +1512,13 @@ mod tests {
         let plain = from_hex("6bc1bee22e409f96e93d7e117393172a").unwrap();
         let iv = from_hex("000102030405060708090a0b0c0d0e0f").unwrap();
         assert_eq!(
-            aes_decrypt(&from_hex("3ad77bb40d7a3660a89ecaf32466ef97").unwrap(), &key, None, "ecb").unwrap(),
+            aes_decrypt(
+                &from_hex("3ad77bb40d7a3660a89ecaf32466ef97").unwrap(),
+                &key,
+                None,
+                "ecb"
+            )
+            .unwrap(),
             plain
         );
         assert_eq!(
@@ -1526,11 +1532,23 @@ mod tests {
             plain
         );
         assert_eq!(
-            aes_decrypt(&from_hex("3b3fd92eb72dad20333449f8e83cfb4a").unwrap(), &key, Some(&iv), "cfb").unwrap(),
+            aes_decrypt(
+                &from_hex("3b3fd92eb72dad20333449f8e83cfb4a").unwrap(),
+                &key,
+                Some(&iv),
+                "cfb"
+            )
+            .unwrap(),
             plain
         );
         assert_eq!(
-            aes_decrypt(&from_hex("3b3fd92eb72dad20333449f8e83cfb4a").unwrap(), &key, Some(&iv), "ofb").unwrap(),
+            aes_decrypt(
+                &from_hex("3b3fd92eb72dad20333449f8e83cfb4a").unwrap(),
+                &key,
+                Some(&iv),
+                "ofb"
+            )
+            .unwrap(),
             plain
         );
 
@@ -1590,11 +1608,22 @@ mod tests {
                 }],
             )
         };
-        assert_eq!(decode(b"48656c6c6f", "FromHex").output_utf8.as_deref(), Some("Hello"));
-        assert_eq!(decode(b"Uryyb", "ROT13").output_utf8.as_deref(), Some("Hello"));
-        assert_eq!(decode(b"olleH", "Reverse").output_utf8.as_deref(), Some("Hello"));
         assert_eq!(
-            decode(b"H\0e\0l\0l\0o\0", "DecodeUTF16LE").output_utf8.as_deref(),
+            decode(b"48656c6c6f", "FromHex").output_utf8.as_deref(),
+            Some("Hello")
+        );
+        assert_eq!(
+            decode(b"Uryyb", "ROT13").output_utf8.as_deref(),
+            Some("Hello")
+        );
+        assert_eq!(
+            decode(b"olleH", "Reverse").output_utf8.as_deref(),
+            Some("Hello")
+        );
+        assert_eq!(
+            decode(b"H\0e\0l\0l\0o\0", "DecodeUTF16LE")
+                .output_utf8
+                .as_deref(),
             Some("Hello")
         );
         let brute = decode(b"\xe2\xcf\xc6\xc6\xc5\x8b", "XORBrute");
@@ -1604,7 +1633,10 @@ mod tests {
         // zlib header + stored DEFLATE "Hello" block + Adler-32.
         assert_eq!(
             decode(
-                &[0x78, 0x01, 0x01, 0x05, 0x00, 0xfa, 0xff, b'H', b'e', b'l', b'l', b'o', 0x05, 0x8c, 0x01, 0xf5],
+                &[
+                    0x78, 0x01, 0x01, 0x05, 0x00, 0xfa, 0xff, b'H', b'e', b'l', b'l', b'o', 0x05,
+                    0x8c, 0x01, 0xf5
+                ],
                 "Inflate",
             )
             .output_utf8
