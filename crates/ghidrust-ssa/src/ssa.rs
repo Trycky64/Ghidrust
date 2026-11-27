@@ -154,6 +154,7 @@ pub fn build_ssa(cfg: &Cfg) -> SsaFunction {
     }
 
     let phi_sites = crate::phi_placement(cfg);
+    let widest = widest_writes(cfg);
     let idom = cfg.dominators();
 
     // 1. Seed empty SSA blocks (successor / predecessor edges copied over).
@@ -174,7 +175,7 @@ pub fn build_ssa(cfg: &Cfg) -> SsaFunction {
     // 2. Insert phi placeholders at each placement site.
     for (var, blocks) in &phi_sites {
         let &(space, offset) = var;
-        let size = infer_variable_size(cfg, space, offset).unwrap_or(8);
+        let size = widest.get(&(space, offset)).copied().unwrap_or(8);
         for &bi in blocks {
             let block = &mut ssa_blocks[bi as usize];
             let incoming = block
@@ -217,79 +218,105 @@ pub fn build_ssa(cfg: &Cfg) -> SsaFunction {
     }
 }
 
+/// Iterative dominator-tree SSA rename (Cytron algorithm, step 3).
+///
+/// Uses an explicit work stack instead of recursion so that arbitrarily
+/// deep dominator trees cannot overflow the call stack. Each frame on the
+/// work stack mirrors one activation of the original recursive
+/// `rename_block`: it records which keys were pushed so they can be
+/// popped when backtracking.
 fn rename_block(
-    b: u32,
+    root: u32,
     cfg: &Cfg,
     ssa_blocks: &mut [SsaBlock],
     dom_children: &[Vec<u32>],
     versions: &mut BTreeMap<(AddrSpace, u64), u32>,
     stacks: &mut HashMap<(AddrSpace, u64), Vec<u32>>,
 ) {
-    // Track keys we push so we can pop them at the end (Cytron style).
-    let mut pushed: Vec<(AddrSpace, u64)> = Vec::new();
-
-    // 3a. Phis define new values.
-    for phi in &mut ssa_blocks[b as usize].phis {
-        let key = (phi.out.space, phi.out.offset);
-        let v = new_version(versions, key);
-        phi.out.version = v;
-        stacks.entry(key).or_default().push(v);
-        pushed.push(key);
+    // Work item: either Enter(block) to process it, or Leave(pushed_keys) to
+    // pop the keys that block pushed.
+    enum Work {
+        Enter(u32),
+        Leave(Vec<(AddrSpace, u64)>),
     }
 
-    // 3b. Rename op stream. We consume the pre-SSA ops from the original CFG
-    //     block and produce SsaOps; the block was seeded empty above.
-    let src_ops = cfg.blocks[b as usize].ops.clone();
-    for op in src_ops {
-        let inputs: Vec<SsaOperand> = op.inputs.iter().map(|v| rename_input(v, stacks)).collect();
-        let output = op.output.as_ref().map(|v| {
-            let key = (v.space, v.offset);
-            let ver = new_version(versions, key);
-            stacks.entry(key).or_default().push(ver);
-            pushed.push(key);
-            SsaValue {
-                space: v.space,
-                offset: v.offset,
-                size: v.size,
-                version: ver,
-            }
-        });
-        ssa_blocks[b as usize].ops.push(SsaOp {
-            opcode: op.opcode,
-            output,
-            inputs,
-            note: op.note.clone(),
-        });
-    }
+    let mut work: Vec<Work> = vec![Work::Enter(root)];
 
-    // 3c. Fill in successor phi slots with the current stack tops.
-    let succs = ssa_blocks[b as usize].successors.clone();
-    for s in succs {
-        for phi in ssa_blocks[s as usize].phis.iter_mut() {
-            let key = (phi.out.space, phi.out.offset);
-            let tos = stacks.get(&key).and_then(|st| st.last().copied());
-            for (pred, slot) in phi.incoming.iter_mut() {
-                if *pred == b {
-                    *slot = tos.map(|ver| SsaValue {
-                        space: phi.out.space,
-                        offset: phi.out.offset,
-                        size: phi.out.size,
-                        version: ver,
+    while let Some(item) = work.pop() {
+        match item {
+            Work::Enter(b) => {
+                let mut pushed: Vec<(AddrSpace, u64)> = Vec::new();
+
+                // 3a. Phis define new values.
+                for phi in &mut ssa_blocks[b as usize].phis {
+                    let key = (phi.out.space, phi.out.offset);
+                    let v = new_version(versions, key);
+                    phi.out.version = v;
+                    stacks.entry(key).or_default().push(v);
+                    pushed.push(key);
+                }
+
+                // 3b. Rename op stream.
+                let src_ops = cfg.blocks[b as usize].ops.clone();
+                for op in src_ops {
+                    let inputs: Vec<SsaOperand> =
+                        op.inputs.iter().map(|v| rename_input(v, stacks)).collect();
+                    let output = op.output.as_ref().map(|v| {
+                        let key = (v.space, v.offset);
+                        let ver = new_version(versions, key);
+                        stacks.entry(key).or_default().push(ver);
+                        pushed.push(key);
+                        SsaValue {
+                            space: v.space,
+                            offset: v.offset,
+                            size: v.size,
+                            version: ver,
+                        }
+                    });
+                    ssa_blocks[b as usize].ops.push(SsaOp {
+                        opcode: op.opcode,
+                        output,
+                        inputs,
+                        note: op.note.clone(),
                     });
                 }
+
+                // 3c. Fill in successor phi slots.
+                let succs = ssa_blocks[b as usize].successors.clone();
+                for s in succs {
+                    for phi in ssa_blocks[s as usize].phis.iter_mut() {
+                        let key = (phi.out.space, phi.out.offset);
+                        let tos = stacks.get(&key).and_then(|st| st.last().copied());
+                        for (pred, slot) in phi.incoming.iter_mut() {
+                            if *pred == b {
+                                *slot = tos.map(|ver| SsaValue {
+                                    space: phi.out.space,
+                                    offset: phi.out.offset,
+                                    size: phi.out.size,
+                                    version: ver,
+                                });
+                            }
+                        }
+                    }
+                }
+
+                // Schedule Leave (pop) BEFORE children so it runs AFTER them.
+                work.push(Work::Leave(pushed));
+
+                // 3d. Push dominator-tree children (reverse order so leftmost
+                //     is processed first).
+                for &c in dom_children[b as usize].iter().rev() {
+                    work.push(Work::Enter(c));
+                }
             }
-        }
-    }
-
-    // 3d. Recurse on dominator-tree children.
-    for &c in &dom_children[b as usize] {
-        rename_block(c, cfg, ssa_blocks, dom_children, versions, stacks);
-    }
-
-    // 3e. Pop everything we pushed.
-    for key in pushed.into_iter().rev() {
-        if let Some(st) = stacks.get_mut(&key) {
-            st.pop();
+            Work::Leave(pushed) => {
+                // 3e. Pop everything this block pushed (reverse order).
+                for key in pushed.into_iter().rev() {
+                    if let Some(st) = stacks.get_mut(&key) {
+                        st.pop();
+                    }
+                }
+            }
         }
     }
 }
@@ -332,25 +359,20 @@ fn dominator_children(idom: &[u32]) -> Vec<Vec<u32>> {
     children
 }
 
-/// Infer a plausible size for a variable by looking at the widest write we
-/// see across the CFG. Used only for phi output sizing since phis themselves
-/// don't have an explicit width in the pre-SSA form.
-fn infer_variable_size(cfg: &Cfg, space: AddrSpace, offset: u64) -> Option<u32> {
-    let mut widest = 0u32;
+/// Widest write per variable across the CFG; used only for phi output sizing since
+/// phis themselves don't have an explicit width in the pre-SSA form.
+fn widest_writes(cfg: &Cfg) -> HashMap<(AddrSpace, u64), u32> {
+    let mut widest: HashMap<(AddrSpace, u64), u32> = HashMap::new();
     for b in &cfg.blocks {
         for op in &b.ops {
             if let Some(v) = &op.output {
-                if v.space == space && v.offset == offset {
-                    widest = widest.max(v.size);
-                }
+                let w = widest.entry((v.space, v.offset)).or_insert(0);
+                *w = (*w).max(v.size);
             }
         }
     }
-    if widest == 0 {
-        None
-    } else {
-        Some(widest)
-    }
+    widest.retain(|_, w| *w != 0);
+    widest
 }
 
 /// Convenience: pretty-print an SSA function line-by-line (for tests and
@@ -509,7 +531,7 @@ pub fn const_fold(func: &mut SsaFunction) -> usize {
                                 if src_size >= 8 {
                                     a & mask
                                 } else {
-                                    let bits = (src_size * 8) as u32;
+                                    let bits = src_size * 8;
                                     let sign_bit = 1u64 << (bits - 1);
                                     if a & sign_bit != 0 {
                                         let ext = !((1u64 << bits) - 1);

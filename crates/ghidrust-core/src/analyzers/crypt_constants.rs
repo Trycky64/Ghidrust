@@ -425,14 +425,24 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
     let n = hits.len();
     prog.analysis.crypt_constants = hits.clone();
     // Annotate symbols, EOL comments, and xrefs from code → constant (seed Phase 2/4).
+    let targets: Vec<u64> = hits.iter().map(|h| h.va).collect();
+    let mut xmap = crate::xrefs::xrefs_to_many(prog, &targets);
+    let mut sym_seen: std::collections::HashSet<(u64, String)> = prog
+        .analysis
+        .symbols
+        .iter()
+        .map(|s| (s.va, s.name.clone()))
+        .collect();
+    let mut ref_seen: std::collections::HashSet<(u64, u64)> = prog
+        .analysis
+        .references
+        .iter()
+        .filter(|r| r.kind == "crypt_const")
+        .map(|r| (r.from, r.to))
+        .collect();
     for h in &hits {
         let name = format!("CRYPT_{}_{}", h.algorithm, h.constant);
-        if !prog
-            .analysis
-            .symbols
-            .iter()
-            .any(|s| s.va == h.va && s.name == name)
-        {
+        if sym_seen.insert((h.va, name.clone())) {
             prog.analysis.symbols.push(crate::program::SymbolInfo {
                 va: h.va,
                 name,
@@ -441,13 +451,8 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
         }
         let comment = format!("CRYPT {} {} ({} bytes)", h.algorithm, h.constant, h.size);
         prog.edits.set_comment(h.va, CommentKind::Eol, comment);
-        for xref in crate::xrefs::xrefs_to(prog, h.va, None) {
-            let exists = prog
-                .analysis
-                .references
-                .iter()
-                .any(|r| r.from == xref.from && r.to == xref.to && r.kind == "crypt_const");
-            if !exists {
+        for xref in xmap.remove(&h.va).unwrap_or_default() {
+            if ref_seen.insert((xref.from, xref.to)) {
                 prog.analysis.references.push(ReferenceInfo {
                     from: xref.from,
                     to: xref.to,

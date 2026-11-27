@@ -3,7 +3,8 @@
 use super::AnalyzerOutput;
 use crate::error::Result;
 use crate::pe_functions::{
-    grow_function, parse_export_code_vas, parse_runtime_functions, RuntimeFunction,
+    grow_function, grow_function_report, parse_export_code_vas, parse_runtime_functions,
+    GrowBudget, RuntimeFunction,
 };
 use crate::program::{FunctionInfo, FunctionSeedKind, Program};
 
@@ -96,6 +97,11 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
 
     // Grow: end = min(pdata.end, next_seed, first_ret, int3_run>=2, decode_bail)
     let mut raw: Vec<FunctionInfo> = Vec::new();
+    let mut limits: Vec<String> = Vec::new();
+    let mut sym_names: std::collections::HashMap<u64, &str> = std::collections::HashMap::new();
+    for s in &prog.analysis.symbols {
+        sym_names.entry(s.va).or_insert(s.name.as_str());
+    }
     for (i, (entry, kind, pdata_end, name_opt)) in seeds.iter().enumerate() {
         let next_seed = seeds.get(i + 1).map(|(v, _, _, _)| *v);
         let hard = match (pdata_end, next_seed) {
@@ -104,16 +110,14 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
             (None, Some(ns)) => Some(ns),
             (None, None) => None,
         };
-        let end = grow_function(prog, *entry, hard);
+        let g = grow_function_report(prog, *entry, hard, &GrowBudget::default());
+        if g.stop.is_limit() {
+            limits.push(format!("{entry:#x}:{:?}@{}insns", g.stop, g.insns));
+        }
+        let end = g.end;
         let name = name_opt
             .clone()
-            .or_else(|| {
-                prog.analysis
-                    .symbols
-                    .iter()
-                    .find(|s| s.va == *entry)
-                    .map(|s| s.name.clone())
-            })
+            .or_else(|| sym_names.get(entry).map(|n| n.to_string()))
             .unwrap_or_else(|| format!("FUN_{entry:08x}"));
         raw.push(FunctionInfo::new(*entry, end, name).with_seed_kind(*kind));
     }
@@ -121,13 +125,14 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
     // Prefer earlier starts: discard any start strictly inside a previous [entry,end)
     raw.sort_by_key(|f| f.entry);
     let mut functions = Vec::new();
+    let mut max_end = 0u64;
+    let mut any_kept = false;
     for f in raw {
-        let covered = functions
-            .iter()
-            .any(|prev: &FunctionInfo| f.entry > prev.entry && f.entry < prev.end);
-        if covered {
+        if any_kept && f.entry < max_end {
             continue;
         }
+        max_end = max_end.max(f.end);
+        any_kept = true;
         functions.push(f);
     }
     if functions.is_empty() {
@@ -147,9 +152,23 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
     Ok(AnalyzerOutput {
         name: "Function Start Search".into(),
         status: "ok".into(),
-        message: format!(
-            "identified {n} function start(s) ({pdata_n} from PE Exception Directory)"
-        ),
+        message: {
+            let mut m =
+                format!("identified {n} function start(s) ({pdata_n} from PE Exception Directory)");
+            if !limits.is_empty() {
+                m.push_str(&format!(
+                    "; LIMIT: {} function(s) hit a growth safety ceiling and may be truncated: {}",
+                    limits.len(),
+                    limits
+                        .iter()
+                        .take(8)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            m
+        },
         functions: Some(functions),
         ..Default::default()
     })

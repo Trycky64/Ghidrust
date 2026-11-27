@@ -44,7 +44,10 @@ pub use stage1::{
     Stage1Summary,
 };
 
-use ghidrust_core::{disassemble_range, Instruction, Program};
+use ghidrust_core::{
+    disassemble_range_ex, disassemble_range_opts, grow_function_report, DisasmMode,
+    DisasmStopReason, GrowBudget, Instruction, Program,
+};
 use ghidrust_lift::{coverage as lift_coverage, lift_instructions, LiftCoverage};
 use ghidrust_structure::{StructureHints, SwitchHint};
 use ghidrust_types::CallConv;
@@ -150,13 +153,27 @@ pub fn decompile_instructions(
     entry: u64,
     insns: &[Instruction],
 ) -> DecompileResult {
+    decompile_instructions_impl(name, entry, insns, true)
+}
+
+/// `trim_at_ret` stops at the first `ret` so padding after an unbounded decode is not
+/// structured as code; bounded callers pass false to keep every return path.
+fn decompile_instructions_impl(
+    name: impl Into<String>,
+    entry: u64,
+    insns: &[Instruction],
+    trim_at_ret: bool,
+) -> DecompileResult {
     let name = name.into();
-    // Stop at first ret so post-function padding (int3) is not structured as code.
-    let end = insns
-        .iter()
-        .position(|i| is_ret(&i.mnemonic))
-        .map(|i| i + 1)
-        .unwrap_or(insns.len());
+    let end = if trim_at_ret {
+        insns
+            .iter()
+            .position(|i| is_ret(&i.mnemonic))
+            .map(|i| i + 1)
+            .unwrap_or(insns.len())
+    } else {
+        insns.len()
+    };
     let insns = &insns[..end];
     if insns.is_empty() {
         return DecompileResult {
@@ -186,13 +203,69 @@ pub fn decompile_instructions(
     }
 }
 
+/// Hard ceiling on instructions decoded when `max_insns == 0` (adaptive mode).
+pub const ADAPTIVE_INSN_CEILING: usize = 1 << 20;
+
+/// Decode for a decompile call. `max_insns == 0` selects the adaptive budget:
+/// the real function bounds (stored function, else grown body) with a hard ceiling.
+/// Returns a limitation note whenever the result may be incomplete.
+fn decode_with_budget(
+    prog: &Program,
+    va: u64,
+    max_insns: usize,
+) -> ghidrust_core::Result<(Vec<Instruction>, Option<String>)> {
+    if max_insns != 0 {
+        let r = disassemble_range_opts(prog, va, max_insns, false)?;
+        let note = (r.stop_reason == DisasmStopReason::Count).then(|| {
+            format!(
+                "instruction budget {max_insns} reached before a function boundary; output may be incomplete (pass count 0 for adaptive budget)"
+            )
+        });
+        return Ok((r.insns, note));
+    }
+    let (end, grow_note) = match prog.function_containing(va) {
+        Some(f) if f.end > va => (f.end, None),
+        _ => {
+            let g = grow_function_report(prog, va, None, &GrowBudget::default());
+            let n = g.stop.is_limit().then(|| {
+                format!(
+                    "function body growth stopped at safety ceiling ({:?}) after {} instructions",
+                    g.stop, g.insns
+                )
+            });
+            (g.end, n)
+        }
+    };
+    let cap = (end.saturating_sub(va) as usize).clamp(1, ADAPTIVE_INSN_CEILING);
+    let r = disassemble_range_ex(prog, va, cap, false, DisasmMode::Bounded, Some(end))?;
+    let mut notes: Vec<String> = grow_note.into_iter().collect();
+    if r.stop_reason == DisasmStopReason::Count && r.insns.len() >= ADAPTIVE_INSN_CEILING {
+        notes.push(format!(
+            "adaptive instruction ceiling {ADAPTIVE_INSN_CEILING} reached; output truncated"
+        ));
+    }
+    let note = (!notes.is_empty()).then(|| notes.join("; "));
+    Ok((r.insns, note))
+}
+
+fn prepend_limit(mut res: DecompileResult, note: Option<String>) -> DecompileResult {
+    if let Some(n) = note {
+        res.pseudo_c = format!(
+            "// LIMIT: {n}
+{}",
+            res.pseudo_c
+        );
+    }
+    res
+}
+
 /// Load-independent entry: decode `max_insns` from `va` then decompile.
 pub fn decompile_at(
     prog: &Program,
     va: u64,
     max_insns: usize,
 ) -> ghidrust_core::Result<DecompileResult> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .analysis
         .functions
@@ -200,7 +273,10 @@ pub fn decompile_at(
         .find(|f| f.entry == va)
         .map(|f| f.name.clone())
         .unwrap_or_else(|| format!("FUN_{va:016x}"));
-    Ok(decompile_instructions(name, va, &insns))
+    Ok(prepend_limit(
+        decompile_instructions_impl(name, va, &insns, max_insns != 0),
+        note,
+    ))
 }
 
 /// Convenience: decompile program entry point.
@@ -222,7 +298,16 @@ pub fn decompile_instructions_ir(
     entry: u64,
     insns: &[Instruction],
 ) -> (DecompileResult, LiftCoverage) {
-    let mut result = decompile_instructions(name, entry, insns);
+    decompile_instructions_ir_impl(name, entry, insns, true)
+}
+
+fn decompile_instructions_ir_impl(
+    name: impl Into<String>,
+    entry: u64,
+    insns: &[Instruction],
+    trim_at_ret: bool,
+) -> (DecompileResult, LiftCoverage) {
+    let mut result = decompile_instructions_impl(name, entry, insns, trim_at_ret);
     // Stage-0.5 uses the same instruction slice Stage-0 accepted (post-first-ret
     // truncation). Recompute from `result.blocks` so both stay in sync.
     let flat_insns: Vec<Instruction> = result
@@ -243,7 +328,7 @@ pub fn decompile_ir_at(
     va: u64,
     max_insns: usize,
 ) -> ghidrust_core::Result<(DecompileResult, LiftCoverage)> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .analysis
         .functions
@@ -251,7 +336,8 @@ pub fn decompile_ir_at(
         .find(|f| f.entry == va)
         .map(|f| f.name.clone())
         .unwrap_or_else(|| format!("FUN_{va:016x}"));
-    Ok(decompile_instructions_ir(name, va, &insns))
+    let (d, cov) = decompile_instructions_ir_impl(name, va, &insns, max_insns != 0);
+    Ok((prepend_limit(d, note), cov))
 }
 
 /// **Stage-1** decompile — runs the full SSA → structure → types pipeline
@@ -290,7 +376,19 @@ pub fn decompile_instructions_stage1_full(
     hints: &StructureHints,
     emit_hints: &EmitHints,
 ) -> (DecompileResult, Stage1Result) {
-    let mut result = decompile_instructions(name, entry, insns);
+    decompile_instructions_stage1_impl(name, entry, insns, conv, hints, emit_hints, true)
+}
+
+fn decompile_instructions_stage1_impl(
+    name: impl Into<String>,
+    entry: u64,
+    insns: &[Instruction],
+    conv: CallConv,
+    hints: &StructureHints,
+    emit_hints: &EmitHints,
+    trim_at_ret: bool,
+) -> (DecompileResult, Stage1Result) {
+    let mut result = decompile_instructions_impl(name, entry, insns, trim_at_ret);
     let flat_insns: Vec<Instruction> = result
         .blocks
         .iter()
@@ -318,7 +416,7 @@ pub fn decompile_stage1_at(
     max_insns: usize,
     conv: CallConv,
 ) -> ghidrust_core::Result<(DecompileResult, Stage1Result)> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .display_function_name_at(va)
         .or_else(|| {
@@ -348,14 +446,21 @@ pub fn decompile_stage1_at(
             emit_hints = emit_hints.with_method_this(cls);
         }
     }
-    Ok(decompile_instructions_stage1_full(
+    let (d, mut s1) = decompile_instructions_stage1_impl(
         name,
         va,
         &insns,
         conv,
         &hints,
         &emit_hints,
-    ))
+        max_insns != 0,
+    );
+    if note.is_some() {
+        let d = prepend_limit(d, note.clone());
+        s1.pseudo_c = d.pseudo_c.clone();
+        return Ok((d, s1));
+    }
+    Ok((d, s1))
 }
 
 fn is_uncond_jmp(m: &str) -> bool {
@@ -702,7 +807,7 @@ mod tests {
             let mut fx_total = 0f32;
             let mut fx_n = 0usize;
             for va in entries {
-                let insns = match disassemble_range(&prog, va, 128) {
+                let insns = match ghidrust_core::disassemble_range(&prog, va, 128) {
                     Ok(v) if !v.is_empty() => v,
                     _ => continue,
                 };
@@ -766,6 +871,129 @@ mod tests {
                     .any(|i| i.mnemonic == "push" || i.mnemonic == "ret")
             }),
             "expected push/ret from tiny_x64 entry"
+        );
+    }
+
+    #[test]
+    fn limit_marker_emitted_when_budget_hit() {
+        let mut prog = Program::new("t".into(), "PE32+");
+        prog.blocks.push(ghidrust_core::MemoryBlock {
+            name: ".text".into(),
+            va: 0x1000,
+            size: 64,
+            bytes: vec![0x90; 64],
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        let limited = decompile_at(&prog, 0x1000, 4).unwrap();
+        assert!(limited
+            .pseudo_c
+            .starts_with("// LIMIT: instruction budget 4"));
+        let adaptive = decompile_at(&prog, 0x1000, 0).unwrap();
+        assert!(!adaptive.pseudo_c.contains("// LIMIT:"));
+    }
+
+    #[test]
+    fn prepend_limit_adds_marker_only_with_note() {
+        let d = decompile_instructions("f", 0x1000, &[insn(0x1000, "ret", "", 1)]);
+        let plain = prepend_limit(d.clone(), None);
+        assert!(!plain.pseudo_c.contains("LIMIT"));
+        let noted = prepend_limit(d, Some("growth stopped at safety ceiling".into()));
+        assert!(noted.pseudo_c.starts_with("// LIMIT: growth stopped"));
+    }
+
+    fn synth_cfg_insns(n: usize) -> Vec<Instruction> {
+        let base = 0x10000u64;
+        let a = |i: usize| base + (i as u64) * 12;
+        let mut v = Vec::new();
+        for i in 0..n {
+            v.push(insn(a(i), "cmp", &format!("eax, {i}"), 3));
+            let t = if i % 7 == 6 {
+                a(i.saturating_sub(5))
+            } else {
+                a((i + 2).min(n))
+            };
+            v.push(insn(a(i) + 3, "je", &format!("{t:#x}"), 2));
+            v.push(insn(a(i) + 5, "add", "eax, 1", 3));
+            v.push(insn(a(i) + 8, "mov", &format!("ecx, {i}"), 4));
+        }
+        v.push(insn(a(n), "ret", "", 1));
+        v
+    }
+
+    #[test]
+    #[ignore]
+    fn profile_many_blocks() {
+        for n in [250usize, 500, 1000, 2000, 4000] {
+            let insns = synth_cfg_insns(n);
+            let t = std::time::Instant::now();
+            let d = decompile_instructions("f", 0x10000, &insns);
+            let t0 = t.elapsed();
+            let t = std::time::Instant::now();
+            let r = crate::stage1::emit_stage1(
+                "f",
+                0x10000,
+                &d.blocks,
+                &insns,
+                ghidrust_types::CallConv::Windows,
+            );
+            eprintln!(
+                "n={n} blocks={} stage0={:?} stage1={:?} len={}",
+                d.blocks.len(),
+                t0,
+                t.elapsed(),
+                r.pseudo_c.len()
+            );
+        }
+    }
+
+    #[test]
+    fn adaptive_decompile_keeps_all_return_paths() {
+        let code = vec![0x74, 0x03, 0xC3, 0x90, 0x90, 0x31, 0xC0, 0xC3, 0xCC, 0xCC];
+        let mut prog = Program::new("t".into(), "PE32+");
+        prog.blocks.push(ghidrust_core::MemoryBlock {
+            name: ".text".into(),
+            va: 0x1000,
+            size: code.len() as u64,
+            bytes: code,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        let adaptive = decompile_at(&prog, 0x1000, 0).unwrap();
+        assert_eq!(adaptive.pseudo_c.matches("return;").count(), 2);
+        let counted = decompile_at(&prog, 0x1000, 100).unwrap();
+        assert_eq!(counted.pseudo_c.matches("return;").count(), 1);
+    }
+
+    #[test]
+    #[ignore]
+    fn profile_real_binary_chunk() {
+        let path = std::env::var("GHIDRUST_PROFILE_BIN").unwrap();
+        let va = u64::from_str_radix(&std::env::var("GHIDRUST_PROFILE_VA").unwrap(), 16).unwrap();
+        let n: usize = std::env::var("GHIDRUST_PROFILE_N")
+            .unwrap()
+            .parse()
+            .unwrap();
+        let prog = load_path(std::path::Path::new(&path)).unwrap();
+        let r = disassemble_range_opts(&prog, va, n, true).unwrap();
+        let t = std::time::Instant::now();
+        let (d, s1) = decompile_instructions_stage1_impl(
+            "f",
+            va,
+            &r.insns,
+            ghidrust_types::CallConv::Windows,
+            &StructureHints::default(),
+            &EmitHints::default(),
+            false,
+        );
+        eprintln!(
+            "insns={} blocks={} stage1={:?} len={}",
+            r.insns.len(),
+            d.blocks.len(),
+            t.elapsed(),
+            s1.pseudo_c.len()
         );
     }
 }

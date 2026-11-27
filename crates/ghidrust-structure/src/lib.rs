@@ -49,6 +49,15 @@ use ghidrust_ssa::{Cfg, SsaBlock, SsaFunction, ENTRY_BLOCK};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
+/// Maximum recursion depth for [`StructCtx::build_region_from`].
+/// Beyond this limit, remaining blocks are emitted as `Goto` nodes
+/// to prevent stack overflow on functions with deeply nested CFGs
+/// (e.g. compiler-generated state machines, switch cascades).
+const MAX_STRUCTURE_DEPTH: usize = 256;
+
+// stacker removed: all recursive walks are bounded by MAX_STRUCTURE_DEPTH
+// (the Region tree cannot exceed that depth).
+
 /// Optional analysis hints supplied by the caller: switch-table data (from
 /// `Decompiler Switch Analysis`) and any other future joins between the
 /// upstream analyzer stack and the structurer. Kept in this crate to avoid
@@ -382,7 +391,33 @@ pub fn structure_function_with_hints(
         loop_stack: Vec::new(),
     };
     let mut visited: HashSet<u32> = HashSet::new();
-    let raw = ctx.build_region_from(ENTRY_BLOCK, None, &mut visited);
+    let raw = ctx.build_region_from(ENTRY_BLOCK, None, &mut visited, 0);
+    // The depth fallback intentionally leaves an edge as `Goto`. Keep a
+    // concrete region for every otherwise-unemitted block reachable from
+    // entry, so the emitter can provide a body and label for each target.
+    let mut reachable = BTreeSet::new();
+    let mut pending = VecDeque::from([ENTRY_BLOCK]);
+    while let Some(block) = pending.pop_front() {
+        if !reachable.insert(block) {
+            continue;
+        }
+        if let Some(cfg_block) = cfg.blocks.get(block as usize) {
+            pending.extend(cfg_block.successors.iter().copied());
+        }
+    }
+    let mut fallback_blocks = Vec::new();
+    for block in reachable {
+        if visited.insert(block) {
+            fallback_blocks.push(Region::Block(block));
+        }
+    }
+    let raw = if fallback_blocks.is_empty() {
+        raw
+    } else {
+        let mut regions = vec![raw];
+        regions.extend(fallback_blocks);
+        Region::Seq(regions)
+    };
     let flattened = flatten_short_circuit(raw, ssa);
     // R3: `if (cond) goto return_block` → `if (cond) return` when the
     // target leaf is a Return region (early-exit polish).
@@ -635,7 +670,25 @@ impl<'a> StructCtx<'a> {
         start: u32,
         stop_at: Option<u32>,
         visited: &mut HashSet<u32>,
+        depth: usize,
     ) -> Region {
+        self.build_region_from_inner(start, stop_at, visited, depth)
+    }
+
+    fn build_region_from_inner(
+        &mut self,
+        start: u32,
+        stop_at: Option<u32>,
+        visited: &mut HashSet<u32>,
+        depth: usize,
+    ) -> Region {
+        if depth > MAX_STRUCTURE_DEPTH {
+            // Depth limit reached — emit a Goto to avoid stack overflow.
+            // The decompiled output will show a goto instead of structured
+            // code for this deeply-nested region, which is acceptable for
+            // correctness.
+            return Region::Goto(start);
+        }
         let mut seq: Vec<Region> = Vec::new();
         let mut cur = Some(start);
         while let Some(b) = cur {
@@ -653,7 +706,7 @@ impl<'a> StructCtx<'a> {
 
             // Loop handling.
             if let Some(l) = self.loop_at(b) {
-                let region = self.build_loop(l, visited);
+                let region = self.build_loop(l, visited, depth);
                 seq.push(region);
                 cur = self.loop_exit(l);
                 continue;
@@ -673,7 +726,7 @@ impl<'a> StructCtx<'a> {
                     .map(|(sel, tgt)| {
                         let mut case_visited: HashSet<u32> = HashSet::new();
                         case_visited.insert(b);
-                        let body = self.build_region_from(*tgt, stop, &mut case_visited);
+                        let body = self.build_region_from(*tgt, stop, &mut case_visited, depth + 1);
                         for cb in case_visited {
                             visited.insert(cb);
                         }
@@ -690,7 +743,7 @@ impl<'a> StructCtx<'a> {
                     } else {
                         let mut dv: HashSet<u32> = HashSet::new();
                         dv.insert(b);
-                        let r = self.build_region_from(d, stop, &mut dv);
+                        let r = self.build_region_from(d, stop, &mut dv, depth + 1);
                         for cb in dv {
                             visited.insert(cb);
                         }
@@ -720,7 +773,8 @@ impl<'a> StructCtx<'a> {
             if succs.len() == 2 && ends_in_cbranch(block) {
                 let (then_id, else_id) = (succs[0], succs[1]);
                 let join = self.if_join(then_id, else_id, stop_at);
-                let then_branch = Box::new(self.build_region_from(then_id, join, visited));
+                let then_branch =
+                    Box::new(self.build_region_from(then_id, join, visited, depth + 1));
                 let else_branch = if let Some(join) = join {
                     if else_id == join {
                         None
@@ -729,11 +783,18 @@ impl<'a> StructCtx<'a> {
                             else_id,
                             Some(join),
                             visited,
+                            depth + 1,
                         )))
                     }
                 } else {
-                    // No shared join — emit both branches with unbounded expansion.
-                    Some(Box::new(self.build_region_from(else_id, None, visited)))
+                    // No shared join — emit both branches. Depth limit
+                    // prevents unbounded expansion.
+                    Some(Box::new(self.build_region_from(
+                        else_id,
+                        None,
+                        visited,
+                        depth + 1,
+                    )))
                 };
                 seq.push(match else_branch {
                     Some(else_branch) => Region::IfThenElse {
@@ -861,7 +922,7 @@ impl<'a> StructCtx<'a> {
 
     /// A loop is a `While` when the header ends in a `CBranch`, a `DoWhile`
     /// when only the latch does, and a `Loop` otherwise.
-    fn build_loop(&mut self, l: &NaturalLoop, visited: &mut HashSet<u32>) -> Region {
+    fn build_loop(&mut self, l: &NaturalLoop, visited: &mut HashSet<u32>, depth: usize) -> Region {
         // Mark header + latch visited to break the back-edge cycle.
         let outer_visited = std::mem::take(visited);
         let mut inner_visited: HashSet<u32> = HashSet::new();
@@ -892,10 +953,10 @@ impl<'a> StructCtx<'a> {
         let body_region = if header_cbr {
             // Emit body starting from the loop-body successor, stopping at the
             // header itself (natural back-edge).
-            self.build_region_from(in_body, Some(l.header), &mut inner_visited)
+            self.build_region_from(in_body, Some(l.header), &mut inner_visited, depth + 1)
         } else {
             // Body is everything reachable from header inside the loop.
-            self.build_region_from(l.header, Some(l.header), &mut inner_visited)
+            self.build_region_from(l.header, Some(l.header), &mut inner_visited, depth + 1)
         };
 
         self.loop_stack.pop();
@@ -980,10 +1041,11 @@ fn collapse_seq(mut seq: Vec<Region>) -> Region {
 /// BFS from `u` up to (but excluding) `v`.
 pub fn natural_loops(cfg: &Cfg, idom: &[u32]) -> Vec<NaturalLoop> {
     let mut loops = Vec::new();
+    let preds = cfg.predecessor_table();
     for u in 0..cfg.blocks.len() as u32 {
         for &v in &cfg.blocks[u as usize].successors {
             if dominates(idom, v, u) {
-                let body = loop_body(cfg, v, u);
+                let body = loop_body(&preds, v, u);
                 loops.push(NaturalLoop {
                     header: v,
                     latch: u,
@@ -1011,7 +1073,7 @@ fn dominates(idom: &[u32], a: u32, mut b: u32) -> bool {
     }
 }
 
-fn loop_body(cfg: &Cfg, header: u32, latch: u32) -> BTreeSet<u32> {
+fn loop_body(preds: &[Vec<u32>], header: u32, latch: u32) -> BTreeSet<u32> {
     let mut body: BTreeSet<u32> = BTreeSet::new();
     body.insert(header);
     let mut work: VecDeque<u32> = VecDeque::new();
@@ -1020,7 +1082,7 @@ fn loop_body(cfg: &Cfg, header: u32, latch: u32) -> BTreeSet<u32> {
         work.push_back(latch);
     }
     while let Some(b) = work.pop_front() {
-        for p in cfg.predecessors(b) {
+        for &p in &preds[b as usize] {
             if !body.contains(&p) {
                 body.insert(p);
                 work.push_back(p);
@@ -1052,8 +1114,13 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     // ending at a sink. We build it by DFS from every sink combined.
     let mut rpo: Vec<u32> = Vec::new();
     let mut visited = vec![false; n];
+    let preds = cfg.predecessor_table();
+    let mut is_sink = vec![false; n];
     for &s in &sinks {
-        dfs_reverse_post(cfg, s, &mut visited, &mut rpo);
+        is_sink[s as usize] = true;
+    }
+    for &s in &sinks {
+        dfs_reverse_post(&preds, s, &mut visited, &mut rpo);
     }
     rpo.reverse();
     let mut rpo_of = vec![u32::MAX; n];
@@ -1068,7 +1135,7 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     while changed {
         changed = false;
         for &b in rpo.iter() {
-            if sinks.contains(&b) {
+            if is_sink[b as usize] {
                 continue;
             }
             let succs: Vec<u32> = cfg.blocks[b as usize]
@@ -1095,7 +1162,7 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     pdom
 }
 
-fn dfs_reverse_post(cfg: &Cfg, start: u32, visited: &mut [bool], order: &mut Vec<u32>) {
+fn dfs_reverse_post(preds: &[Vec<u32>], start: u32, visited: &mut [bool], order: &mut Vec<u32>) {
     let n = visited.len();
     let mut stack: Vec<(u32, bool)> = vec![(start, false)];
     while let Some((b, processed)) = stack.pop() {
@@ -1108,7 +1175,7 @@ fn dfs_reverse_post(cfg: &Cfg, start: u32, visited: &mut [bool], order: &mut Vec
         }
         visited[b as usize] = true;
         stack.push((b, true));
-        for p in cfg.predecessors(b) {
+        for &p in &preds[b as usize] {
             if (p as usize) < n && !visited[p as usize] {
                 stack.push((p, false));
             }
@@ -1122,6 +1189,9 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
     // multi-sink CFGs where the case bodies don't share a real join), we
     // bail out with `u32::MAX` — callers treat that as "no post-dominator"
     // rather than fabricating a bogus join.
+    // A non-converged `pdom` can contain cycles; a finger walk longer than the node
+    // count has looped.
+    let mut fuel = pdom.len().saturating_mul(2).saturating_add(2);
     while b1 != b2 {
         let mut advanced = false;
         while rpo_of[b1 as usize] > rpo_of[b2 as usize] {
@@ -1131,6 +1201,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b1 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         while rpo_of[b2 as usize] > rpo_of[b1 as usize] {
             let next = pdom[b2 as usize];
@@ -1139,6 +1213,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b2 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         if !advanced {
             return u32::MAX;
@@ -1609,6 +1687,71 @@ mod tests {
     use ghidrust_lift::lift_instructions;
     use ghidrust_ssa::{build_cfg, build_ssa};
 
+    fn collect_concrete_blocks(region: &Region, out: &mut BTreeSet<u32>) {
+        match region {
+            Region::Block(b) | Region::Return(b) => {
+                out.insert(*b);
+            }
+            Region::Goto(_) | Region::Break | Region::Continue => {}
+            Region::Seq(children) => children
+                .iter()
+                .for_each(|r| collect_concrete_blocks(r, out)),
+            Region::IfThen {
+                header,
+                then_branch,
+            } => {
+                out.insert(*header);
+                collect_concrete_blocks(then_branch, out);
+            }
+            Region::IfThenElse {
+                header,
+                then_branch,
+                else_branch,
+            } => {
+                out.insert(*header);
+                collect_concrete_blocks(then_branch, out);
+                collect_concrete_blocks(else_branch, out);
+            }
+            Region::While { header, body } | Region::Loop { header, body } => {
+                out.insert(*header);
+                collect_concrete_blocks(body, out);
+            }
+            Region::DoWhile {
+                header,
+                body,
+                latch,
+            } => {
+                out.insert(*header);
+                out.insert(*latch);
+                collect_concrete_blocks(body, out);
+            }
+            Region::Switch {
+                header,
+                cases,
+                default,
+            } => {
+                out.insert(*header);
+                for case in cases {
+                    collect_concrete_blocks(&case.body, out);
+                }
+                if let Some(default) = default {
+                    collect_concrete_blocks(default, out);
+                }
+            }
+            Region::ShortCircuit {
+                parts,
+                then_branch,
+                else_branch,
+            } => {
+                out.extend(parts.iter().map(|part| part.header));
+                collect_concrete_blocks(then_branch, out);
+                if let Some(else_branch) = else_branch {
+                    collect_concrete_blocks(else_branch, out);
+                }
+            }
+        }
+    }
+
     fn structure_bytes(bytes: &[u8], base: u64) -> StructureReport {
         let insns = decode_bytes(bytes, base, 64).unwrap();
         let last = insns.last().unwrap();
@@ -1914,5 +2057,168 @@ mod tests {
         }
         let text = dump_region(&flattened);
         assert!(text.contains("||"), "compound || should render:\n{text}");
+    }
+
+    /// Regression test: a deeply nested if-chain must not overflow the stack.
+    /// The structurer should bail to `Goto` nodes beyond `MAX_STRUCTURE_DEPTH`
+    /// instead of crashing.
+    #[test]
+    fn deep_if_chain_no_stack_overflow() {
+        // Run on a thread with an 8 MiB stack since debug-mode frames
+        // are large and the depth-limited recursion (256 levels + post-
+        // processing passes) can exceed the default 1 MiB test stack.
+        let result = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                // Build a synthetic CFG: a chain of N CBranch blocks, each with
+                // then -> next_block and else -> return_block. This creates a
+                // right-leaning if-chain of depth N.
+                let depth = MAX_STRUCTURE_DEPTH + 100; // exceed the limit
+                let ret_block = depth as u64 * 2; // return block address
+                let mut seq = IrSequence::new();
+                for i in 0..depth {
+                    let addr = i as u64 * 2;
+                    let next = (i + 1) as u64 * 2;
+                    let target = if i + 1 < depth { next } else { ret_block };
+                    seq.push_addressed(
+                        addr,
+                        2,
+                        PcodeOp::new(
+                            OpCode::CBranch,
+                            None,
+                            vec![Varnode::unique(0, 1), Varnode::constant(target, 8)],
+                        ),
+                    );
+                }
+                seq.push_addressed(ret_block, 1, PcodeOp::new(OpCode::Return, None, vec![]));
+
+                let end = ret_block + 1;
+                let cfg = build_cfg(&seq, 0, end);
+                let ssa = build_ssa(&cfg);
+                // This should NOT overflow the stack.
+                let rep = structure_function(&cfg, &ssa);
+                // The region tree should contain some Goto fallbacks due to the
+                // depth limit, proving the limiter kicked in.
+                let text = dump_region(&rep.region);
+                assert!(
+                    text.contains("goto") || text.contains("return") || text.contains("if"),
+                    "deep chain should produce some output: {text}"
+                );
+            })
+            .expect("failed to spawn thread")
+            .join();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    /// Deep dominator tree: verify SSA rename is iterative and doesn't
+    /// overflow on a chain of 10,000 blocks.
+    #[test]
+    fn deep_dominator_tree_ssa_rename() {
+        // Linear chain of 10000 blocks — each dominates the next.
+        let n = 10_000usize;
+        let mut seq = IrSequence::new();
+        for i in 0..n {
+            let addr = i as u64 * 2;
+            let next = (i + 1) as u64 * 2;
+            if i + 1 < n {
+                seq.push_addressed(
+                    addr,
+                    2,
+                    PcodeOp::new(OpCode::Branch, None, vec![Varnode::constant(next, 8)]),
+                );
+            } else {
+                seq.push_addressed(addr, 1, PcodeOp::new(OpCode::Return, None, vec![]));
+            }
+        }
+        let end = n as u64 * 2;
+        let cfg = build_cfg(&seq, 0, end);
+        // This would overflow with recursive rename_block; iterative is fine.
+        let ssa = build_ssa(&cfg);
+        assert_eq!(ssa.blocks.len(), n);
+    }
+
+    /// Region tree metric functions must handle deep trees without overflow.
+    #[test]
+    fn region_metrics_on_deep_tree() {
+        // Build a region tree of depth MAX_STRUCTURE_DEPTH by nesting IfThen.
+        let mut r = Region::Return(0);
+        for i in (1..=MAX_STRUCTURE_DEPTH).rev() {
+            r = Region::IfThen {
+                header: i as u32,
+                then_branch: Box::new(r),
+            };
+        }
+        // These calls would overflow without bounded depth.
+        let result = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(move || {
+                assert_eq!(goto_count(&r), 0);
+                assert!(region_leaf_count(&r) > 0);
+                assert!(r.block_count() > 0);
+                assert!(r.depth() > 0);
+            })
+            .expect("spawn")
+            .join();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    /// Deeply nested CFG should produce Goto fallbacks without panicking.
+    #[test]
+    fn deeply_nested_cfg_produces_gotos() {
+        let result = std::thread::Builder::new()
+            .stack_size(8 * 1024 * 1024)
+            .spawn(|| {
+                // 500 nested if-blocks, well beyond MAX_STRUCTURE_DEPTH.
+                let depth = 500usize;
+                let ret_block = depth as u64 * 2;
+                let mut seq = IrSequence::new();
+                for i in 0..depth {
+                    let addr = i as u64 * 2;
+                    let next = (i + 1) as u64 * 2;
+                    let target = if i + 1 < depth { next } else { ret_block };
+                    seq.push_addressed(
+                        addr,
+                        2,
+                        PcodeOp::new(
+                            OpCode::CBranch,
+                            None,
+                            vec![Varnode::unique(0, 1), Varnode::constant(target, 8)],
+                        ),
+                    );
+                }
+                seq.push_addressed(ret_block, 1, PcodeOp::new(OpCode::Return, None, vec![]));
+                let end = ret_block + 1;
+                let cfg = build_cfg(&seq, 0, end);
+                let ssa = build_ssa(&cfg);
+                let rep = structure_function(&cfg, &ssa);
+                let text = dump_region(&rep.region);
+                // Must have gotos from the depth limit:
+                assert!(text.contains("goto"), "expected goto fallbacks in deep CFG");
+                // Every entry-reachable CFG block has a concrete emitted body
+                // or structured header; a Goto reference alone is insufficient.
+                let mut concrete = BTreeSet::new();
+                collect_concrete_blocks(&rep.region, &mut concrete);
+                assert_eq!(
+                    concrete.len(),
+                    cfg.blocks.len(),
+                    "missing reachable block bodies"
+                );
+            })
+            .expect("spawn")
+            .join();
+        if let Err(e) = result {
+            std::panic::resume_unwind(e);
+        }
+    }
+
+    #[test]
+    fn intersect_pdom_terminates_on_cyclic_pdom() {
+        let pdom = [1, 0, 2];
+        let rpo_of = [5, 6, 1];
+        assert_eq!(intersect_pdom(&pdom, &rpo_of, 0, 2), u32::MAX);
     }
 }

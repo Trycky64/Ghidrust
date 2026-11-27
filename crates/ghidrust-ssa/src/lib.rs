@@ -82,13 +82,14 @@ impl Cfg {
         let mut idom = vec![u32::MAX; n];
         idom[ENTRY_BLOCK as usize] = ENTRY_BLOCK;
 
+        let pred_table = self.predecessor_table();
         let mut changed = true;
         while changed {
             changed = false;
             for &b in rpo.iter().skip(1) {
-                let preds: Vec<u32> = self
-                    .predecessors(b)
-                    .into_iter()
+                let preds: Vec<u32> = pred_table[b as usize]
+                    .iter()
+                    .copied()
                     .filter(|p| idom[*p as usize] != u32::MAX)
                     .collect();
                 let Some(mut new_idom) = preds.first().copied() else {
@@ -106,15 +107,33 @@ impl Cfg {
         idom
     }
 
+    /// Predecessor lists for every block in one pass, same order as [`Cfg::predecessors`].
+    pub fn predecessor_table(&self) -> Vec<Vec<u32>> {
+        let mut table = vec![Vec::new(); self.blocks.len()];
+        for b in &self.blocks {
+            let mut seen: Vec<u32> = Vec::with_capacity(b.successors.len());
+            for &s in &b.successors {
+                if !seen.contains(&s) {
+                    seen.push(s);
+                    if let Some(slot) = table.get_mut(s as usize) {
+                        slot.push(b.id);
+                    }
+                }
+            }
+        }
+        table
+    }
+
     /// Cytron dominance frontiers, one set per block.
     pub fn dominance_frontiers(&self) -> Vec<BTreeSet<u32>> {
         let idom = self.dominators();
         let n = self.blocks.len();
         let mut df = vec![BTreeSet::new(); n];
+        let pred_table = self.predecessor_table();
         for b in 0..n as u32 {
-            let preds = self.predecessors(b);
+            let preds = &pred_table[b as usize];
             if preds.len() >= 2 {
-                for p in preds {
+                for &p in preds {
                     let mut runner = p;
                     while runner != idom[b as usize] && runner != u32::MAX {
                         df[runner as usize].insert(b);
@@ -259,8 +278,7 @@ pub fn build_cfg_with_leaders(
     }
     let instruction_starts: BTreeSet<u64> = seq.addressed.iter().map(|a| a.address).collect();
 
-    for i in 0..seq.addressed.len() {
-        let aop = &seq.addressed[i];
+    for aop in &seq.addressed {
         if is_terminator(&aop.op) {
             // fall-through address = last op of source instruction + length
             let after = aop.address.wrapping_add(aop.length as u64);
@@ -319,13 +337,12 @@ pub fn build_cfg_with_leaders(
 
     // 3. Wire successors.
     let mut external_exits = Vec::new();
-    for bi in 0..blocks.len() {
+    for (bi, block) in blocks.iter_mut().enumerate() {
         // Look at the last *addressed* op that came from this block's address
         // range to decide edges. We recover it by pulling the source address
         // of the block's last op.
-        let last_op = blocks[bi].ops.last().cloned();
-        let last_addr = block_last_source_address(seq, &blocks[bi]);
-        let fallthrough = blocks[bi].end;
+        let last_op = block.ops.last().cloned();
+        let fallthrough = block.end;
 
         let mut successors: Vec<u32> = Vec::new();
         match last_op.as_ref().map(|o| o.opcode) {
@@ -381,8 +398,7 @@ pub fn build_cfg_with_leaders(
                 }
             }
         }
-        let _ = last_addr;
-        blocks[bi].successors = successors;
+        block.successors = successors;
     }
 
     // 4. Populate predecessors.
@@ -403,18 +419,6 @@ pub fn build_cfg_with_leaders(
         block_of_addr,
         external_exits,
     }
-}
-
-fn block_last_source_address(seq: &IrSequence, bb: &BasicBlock) -> Option<u64> {
-    let start = bb.start?;
-    let end = bb.end.unwrap_or(u64::MAX);
-    let mut last = None;
-    for a in &seq.addressed {
-        if a.address >= start && a.address < end {
-            last = Some(a.address);
-        }
-    }
-    last
 }
 
 /// Convenience: the set of varnodes written by each block (`defs[i]`) — input
