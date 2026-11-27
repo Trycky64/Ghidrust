@@ -1,0 +1,464 @@
+#PRE	4989ca4d89d0dbe341db683041db682041db681041db2831c041ffb2c00000009d
+#SUF	9c418f82c8000000498982d000000041ddb2e0000000c3
+41d94048	fld dword [r8+0x48]	int
+41dd4040	fld qword [r8+0x40]	int
+41db6850	fld tword [r8+0x50]	int
+d9c0	fld st0	int
+d9c1	fld st1	int
+d9c3	fld st3	int
+41df405a	fild word [r8+0x5A]	int
+41db404c	fild dword [r8+0x4C]	int
+41df685c	fild qword [r8+0x5C]	int
+d9ee	fldz	int
+d9e8	fld1	int
+d9eb	fldpi	int
+d9ea	fldl2e	int
+d9e9	fldl2t	int
+d9ec	fldlg2	int
+d9ed	fldln2	int
+41d99080000000	fst dword [r8+0x80]	int
+41d99880000000	fstp dword [r8+0x80]	int
+41dd9088000000	fst qword [r8+0x88]	int
+41dd9888000000	fstp qword [r8+0x88]	int
+41dbb890000000	fstp tword [r8+0x90]	int
+ddd1	fst st1	int
+ddd9	fstp st1	int
+ddd2	fst st2	int
+ddda	fstp st2	int
+ddd3	fst st3	int
+dddb	fstp st3	int
+41d84048	fadd dword [r8+0x48]	int
+41dc4040	fadd qword [r8+0x40]	int
+d8c1	fadd st0, st1	int
+d8c3	fadd st0, st3	int
+dcc1	fadd st1, st0	int
+dec1	faddp st1, st0	int
+dcc2	fadd st2, st0	int
+dec2	faddp st2, st0	int
+dcc3	fadd st3, st0	int
+dec3	faddp st3, st0	int
+41de405a	fiadd word [r8+0x5A]	int
+41da404c	fiadd dword [r8+0x4C]	int
+41d86048	fsub dword [r8+0x48]	int
+41dc6040	fsub qword [r8+0x40]	int
+d8e1	fsub st0, st1	int
+d8e3	fsub st0, st3	int
+dce9	fsub st1, st0	int
+dee9	fsubp st1, st0	int
+dcea	fsub st2, st0	int
+deea	fsubp st2, st0	int
+dceb	fsub st3, st0	int
+deeb	fsubp st3, st0	int
+41de605a	fisub word [r8+0x5A]	int
+41da604c	fisub dword [r8+0x4C]	int
+41d86848	fsubr dword [r8+0x48]	int
+41dc6840	fsubr qword [r8+0x40]	int
+d8e9	fsubr st0, st1	int
+d8eb	fsubr st0, st3	int
+dce1	fsubr st1, st0	int
+dee1	fsubrp st1, st0	int
+dce2	fsubr st2, st0	int
+dee2	fsubrp st2, st0	int
+dce3	fsubr st3, st0	int
+dee3	fsubrp st3, st0	int
+41de685a	fisubr word [r8+0x5A]	int
+41da684c	fisubr dword [r8+0x4C]	int
+41d84848	fmul dword [r8+0x48]	int
+41dc4840	fmul qword [r8+0x40]	int
+d8c9	fmul st0, st1	int
+d8cb	fmul st0, st3	int
+dcc9	fmul st1, st0	int
+dec9	fmulp st1, st0	int
+dcca	fmul st2, st0	int
+deca	fmulp st2, st0	int
+dccb	fmul st3, st0	int
+decb	fmulp st3, st0	int
+41de485a	fimul word [r8+0x5A]	int
+41da484c	fimul dword [r8+0x4C]	int
+41d87048	fdiv dword [r8+0x48]	int
+41dc7040	fdiv qword [r8+0x40]	int
+d8f1	fdiv st0, st1	int
+d8f3	fdiv st0, st3	int
+dcf9	fdiv st1, st0	int
+def9	fdivp st1, st0	int
+dcfa	fdiv st2, st0	int
+defa	fdivp st2, st0	int
+dcfb	fdiv st3, st0	int
+defb	fdivp st3, st0	int
+41de705a	fidiv word [r8+0x5A]	int
+41da704c	fidiv dword [r8+0x4C]	int
+41d87848	fdivr dword [r8+0x48]	int
+41dc7840	fdivr qword [r8+0x40]	int
+d8f9	fdivr st0, st1	int
+d8fb	fdivr st0, st3	int
+dcf1	fdivr st1, st0	int
+def1	fdivrp st1, st0	int
+dcf2	fdivr st2, st0	int
+def2	fdivrp st2, st0	int
+dcf3	fdivr st3, st0	int
+def3	fdivrp st3, st0	int
+41de785a	fidivr word [r8+0x5A]	int
+41da784c	fidivr dword [r8+0x4C]	int
+d9c9	fxch st1	int
+d9ca	fxch st2	int
+d9cb	fxch st3	int
+d9e0	fchs	int
+d9e1	fabs	int
+d9fa	fsqrt	int
+d9fc	frndint	int
+d9e4	ftst	int
+d9f7	fincstp	int
+d9f6	fdecstp	int
+d9d0	fnop	int
+dfe0	fnstsw ax	int
+41ddb8b0000000	fnstsw word [r8+0xB0]	int
+d8d1	fcom st1	int
+d8d9	fcomp st1	int
+dde1	fucom st1	int
+dde9	fucomp st1	int
+d8d2	fcom st2	int
+d8da	fcomp st2	int
+dde2	fucom st2	int
+ddea	fucomp st2	int
+ded9	fcompp	int
+dae9	fucompp	int
+41d85048	fcom dword [r8+0x48]	int
+41dc5840	fcomp qword [r8+0x40]	int
+41de505a	ficom word [r8+0x5A]	int
+41da584c	ficomp dword [r8+0x4C]	int
+dbf1	fcomi st0, st1	int
+dbf2	fcomi st0, st2	int
+dff1	fcomip st0, st1	int
+dff2	fcomip st0, st2	int
+dbe9	fucomi st0, st1	int
+dbea	fucomi st0, st2	int
+dfe9	fucomip st0, st1	int
+dfea	fucomip st0, st2	int
+dac2	fcmovb st0, st2	int
+daca	fcmove st0, st2	int
+dad2	fcmovbe st0, st2	int
+dada	fcmovu st0, st2	int
+dbc2	fcmovnb st0, st2	int
+dbca	fcmovne st0, st2	int
+dbd2	fcmovnbe st0, st2	int
+dbda	fcmovnu st0, st2	int
+41df909c000000	fist word [r8+0x9C]	int
+41df989c000000	fistp word [r8+0x9C]	int
+41df889c000000	fisttp word [r8+0x9C]	int
+41db90a0000000	fist dword [r8+0xA0]	int
+41db98a0000000	fistp dword [r8+0xA0]	int
+41db88a0000000	fisttp dword [r8+0xA0]	int
+41dfb8a8000000	fistp qword [r8+0xA8]	int
+41dd88a8000000	fisttp qword [r8+0xA8]	int
+41d94048	fld dword [r8+0x48]	frac
+41dd4040	fld qword [r8+0x40]	frac
+41db6850	fld tword [r8+0x50]	frac
+d9c0	fld st0	frac
+d9c1	fld st1	frac
+d9c3	fld st3	frac
+41df405a	fild word [r8+0x5A]	frac
+41db404c	fild dword [r8+0x4C]	frac
+41df685c	fild qword [r8+0x5C]	frac
+d9ee	fldz	frac
+d9e8	fld1	frac
+d9eb	fldpi	frac
+d9ea	fldl2e	frac
+d9e9	fldl2t	frac
+d9ec	fldlg2	frac
+d9ed	fldln2	frac
+41d99080000000	fst dword [r8+0x80]	frac
+41d99880000000	fstp dword [r8+0x80]	frac
+41dd9088000000	fst qword [r8+0x88]	frac
+41dd9888000000	fstp qword [r8+0x88]	frac
+41dbb890000000	fstp tword [r8+0x90]	frac
+ddd1	fst st1	frac
+ddd9	fstp st1	frac
+ddd2	fst st2	frac
+ddda	fstp st2	frac
+ddd3	fst st3	frac
+dddb	fstp st3	frac
+41d84048	fadd dword [r8+0x48]	frac
+41dc4040	fadd qword [r8+0x40]	frac
+d8c1	fadd st0, st1	frac
+d8c3	fadd st0, st3	frac
+dcc1	fadd st1, st0	frac
+dec1	faddp st1, st0	frac
+dcc2	fadd st2, st0	frac
+dec2	faddp st2, st0	frac
+dcc3	fadd st3, st0	frac
+dec3	faddp st3, st0	frac
+41de405a	fiadd word [r8+0x5A]	frac
+41da404c	fiadd dword [r8+0x4C]	frac
+41d86048	fsub dword [r8+0x48]	frac
+41dc6040	fsub qword [r8+0x40]	frac
+d8e1	fsub st0, st1	frac
+d8e3	fsub st0, st3	frac
+dce9	fsub st1, st0	frac
+dee9	fsubp st1, st0	frac
+dcea	fsub st2, st0	frac
+deea	fsubp st2, st0	frac
+dceb	fsub st3, st0	frac
+deeb	fsubp st3, st0	frac
+41de605a	fisub word [r8+0x5A]	frac
+41da604c	fisub dword [r8+0x4C]	frac
+41d86848	fsubr dword [r8+0x48]	frac
+41dc6840	fsubr qword [r8+0x40]	frac
+d8e9	fsubr st0, st1	frac
+d8eb	fsubr st0, st3	frac
+dce1	fsubr st1, st0	frac
+dee1	fsubrp st1, st0	frac
+dce2	fsubr st2, st0	frac
+dee2	fsubrp st2, st0	frac
+dce3	fsubr st3, st0	frac
+dee3	fsubrp st3, st0	frac
+41de685a	fisubr word [r8+0x5A]	frac
+41da684c	fisubr dword [r8+0x4C]	frac
+41d84848	fmul dword [r8+0x48]	frac
+41dc4840	fmul qword [r8+0x40]	frac
+d8c9	fmul st0, st1	frac
+d8cb	fmul st0, st3	frac
+dcc9	fmul st1, st0	frac
+dec9	fmulp st1, st0	frac
+dcca	fmul st2, st0	frac
+deca	fmulp st2, st0	frac
+dccb	fmul st3, st0	frac
+decb	fmulp st3, st0	frac
+41de485a	fimul word [r8+0x5A]	frac
+41da484c	fimul dword [r8+0x4C]	frac
+41d87048	fdiv dword [r8+0x48]	frac
+41dc7040	fdiv qword [r8+0x40]	frac
+d8f1	fdiv st0, st1	frac
+d8f3	fdiv st0, st3	frac
+dcf9	fdiv st1, st0	frac
+def9	fdivp st1, st0	frac
+dcfa	fdiv st2, st0	frac
+defa	fdivp st2, st0	frac
+dcfb	fdiv st3, st0	frac
+defb	fdivp st3, st0	frac
+41de705a	fidiv word [r8+0x5A]	frac
+41da704c	fidiv dword [r8+0x4C]	frac
+41d87848	fdivr dword [r8+0x48]	frac
+41dc7840	fdivr qword [r8+0x40]	frac
+d8f9	fdivr st0, st1	frac
+d8fb	fdivr st0, st3	frac
+dcf1	fdivr st1, st0	frac
+def1	fdivrp st1, st0	frac
+dcf2	fdivr st2, st0	frac
+def2	fdivrp st2, st0	frac
+dcf3	fdivr st3, st0	frac
+def3	fdivrp st3, st0	frac
+41de785a	fidivr word [r8+0x5A]	frac
+41da784c	fidivr dword [r8+0x4C]	frac
+d9c9	fxch st1	frac
+d9ca	fxch st2	frac
+d9cb	fxch st3	frac
+d9e0	fchs	frac
+d9e1	fabs	frac
+d9fa	fsqrt	frac
+d9fc	frndint	frac
+d9e4	ftst	frac
+d9f7	fincstp	frac
+d9f6	fdecstp	frac
+d9d0	fnop	frac
+dfe0	fnstsw ax	frac
+41ddb8b0000000	fnstsw word [r8+0xB0]	frac
+d8d1	fcom st1	frac
+d8d9	fcomp st1	frac
+dde1	fucom st1	frac
+dde9	fucomp st1	frac
+d8d2	fcom st2	frac
+d8da	fcomp st2	frac
+dde2	fucom st2	frac
+ddea	fucomp st2	frac
+ded9	fcompp	frac
+dae9	fucompp	frac
+41d85048	fcom dword [r8+0x48]	frac
+41dc5840	fcomp qword [r8+0x40]	frac
+41de505a	ficom word [r8+0x5A]	frac
+41da584c	ficomp dword [r8+0x4C]	frac
+dbf1	fcomi st0, st1	frac
+dbf2	fcomi st0, st2	frac
+dff1	fcomip st0, st1	frac
+dff2	fcomip st0, st2	frac
+dbe9	fucomi st0, st1	frac
+dbea	fucomi st0, st2	frac
+dfe9	fucomip st0, st1	frac
+dfea	fucomip st0, st2	frac
+dac2	fcmovb st0, st2	frac
+daca	fcmove st0, st2	frac
+dad2	fcmovbe st0, st2	frac
+dada	fcmovu st0, st2	frac
+dbc2	fcmovnb st0, st2	frac
+dbca	fcmovne st0, st2	frac
+dbd2	fcmovnbe st0, st2	frac
+dbda	fcmovnu st0, st2	frac
+41df909c000000	fist word [r8+0x9C]	frac
+41df989c000000	fistp word [r8+0x9C]	frac
+41df889c000000	fisttp word [r8+0x9C]	frac
+41db90a0000000	fist dword [r8+0xA0]	frac
+41db98a0000000	fistp dword [r8+0xA0]	frac
+41db88a0000000	fisttp dword [r8+0xA0]	frac
+41dfb8a8000000	fistp qword [r8+0xA8]	frac
+41dd88a8000000	fisttp qword [r8+0xA8]	frac
+41d94048	fld dword [r8+0x48]	rand
+41dd4040	fld qword [r8+0x40]	rand
+41db6850	fld tword [r8+0x50]	rand
+d9c0	fld st0	rand
+d9c1	fld st1	rand
+d9c3	fld st3	rand
+41df405a	fild word [r8+0x5A]	rand
+41db404c	fild dword [r8+0x4C]	rand
+41df685c	fild qword [r8+0x5C]	rand
+d9ee	fldz	rand
+d9e8	fld1	rand
+d9eb	fldpi	rand
+d9ea	fldl2e	rand
+d9e9	fldl2t	rand
+d9ec	fldlg2	rand
+d9ed	fldln2	rand
+41d99080000000	fst dword [r8+0x80]	rand
+41d99880000000	fstp dword [r8+0x80]	rand
+41dd9088000000	fst qword [r8+0x88]	rand
+41dd9888000000	fstp qword [r8+0x88]	rand
+41dbb890000000	fstp tword [r8+0x90]	rand
+ddd1	fst st1	rand
+ddd9	fstp st1	rand
+ddd2	fst st2	rand
+ddda	fstp st2	rand
+ddd3	fst st3	rand
+dddb	fstp st3	rand
+41d84048	fadd dword [r8+0x48]	rand
+41dc4040	fadd qword [r8+0x40]	rand
+d8c1	fadd st0, st1	rand
+d8c3	fadd st0, st3	rand
+dcc1	fadd st1, st0	rand
+dec1	faddp st1, st0	rand
+dcc2	fadd st2, st0	rand
+dec2	faddp st2, st0	rand
+dcc3	fadd st3, st0	rand
+dec3	faddp st3, st0	rand
+41de405a	fiadd word [r8+0x5A]	rand
+41da404c	fiadd dword [r8+0x4C]	rand
+41d86048	fsub dword [r8+0x48]	rand
+41dc6040	fsub qword [r8+0x40]	rand
+d8e1	fsub st0, st1	rand
+d8e3	fsub st0, st3	rand
+dce9	fsub st1, st0	rand
+dee9	fsubp st1, st0	rand
+dcea	fsub st2, st0	rand
+deea	fsubp st2, st0	rand
+dceb	fsub st3, st0	rand
+deeb	fsubp st3, st0	rand
+41de605a	fisub word [r8+0x5A]	rand
+41da604c	fisub dword [r8+0x4C]	rand
+41d86848	fsubr dword [r8+0x48]	rand
+41dc6840	fsubr qword [r8+0x40]	rand
+d8e9	fsubr st0, st1	rand
+d8eb	fsubr st0, st3	rand
+dce1	fsubr st1, st0	rand
+dee1	fsubrp st1, st0	rand
+dce2	fsubr st2, st0	rand
+dee2	fsubrp st2, st0	rand
+dce3	fsubr st3, st0	rand
+dee3	fsubrp st3, st0	rand
+41de685a	fisubr word [r8+0x5A]	rand
+41da684c	fisubr dword [r8+0x4C]	rand
+41d84848	fmul dword [r8+0x48]	rand
+41dc4840	fmul qword [r8+0x40]	rand
+d8c9	fmul st0, st1	rand
+d8cb	fmul st0, st3	rand
+dcc9	fmul st1, st0	rand
+dec9	fmulp st1, st0	rand
+dcca	fmul st2, st0	rand
+deca	fmulp st2, st0	rand
+dccb	fmul st3, st0	rand
+decb	fmulp st3, st0	rand
+41de485a	fimul word [r8+0x5A]	rand
+41da484c	fimul dword [r8+0x4C]	rand
+41d87048	fdiv dword [r8+0x48]	rand
+41dc7040	fdiv qword [r8+0x40]	rand
+d8f1	fdiv st0, st1	rand
+d8f3	fdiv st0, st3	rand
+dcf9	fdiv st1, st0	rand
+def9	fdivp st1, st0	rand
+dcfa	fdiv st2, st0	rand
+defa	fdivp st2, st0	rand
+dcfb	fdiv st3, st0	rand
+defb	fdivp st3, st0	rand
+41de705a	fidiv word [r8+0x5A]	rand
+41da704c	fidiv dword [r8+0x4C]	rand
+41d87848	fdivr dword [r8+0x48]	rand
+41dc7840	fdivr qword [r8+0x40]	rand
+d8f9	fdivr st0, st1	rand
+d8fb	fdivr st0, st3	rand
+dcf1	fdivr st1, st0	rand
+def1	fdivrp st1, st0	rand
+dcf2	fdivr st2, st0	rand
+def2	fdivrp st2, st0	rand
+dcf3	fdivr st3, st0	rand
+def3	fdivrp st3, st0	rand
+41de785a	fidivr word [r8+0x5A]	rand
+41da784c	fidivr dword [r8+0x4C]	rand
+d9c9	fxch st1	rand
+d9ca	fxch st2	rand
+d9cb	fxch st3	rand
+d9e0	fchs	rand
+d9e1	fabs	rand
+d9fa	fsqrt	rand
+d9fc	frndint	rand
+d9e4	ftst	rand
+d9f7	fincstp	rand
+d9f6	fdecstp	rand
+d9d0	fnop	rand
+dfe0	fnstsw ax	rand
+41ddb8b0000000	fnstsw word [r8+0xB0]	rand
+d8d1	fcom st1	rand
+d8d9	fcomp st1	rand
+dde1	fucom st1	rand
+dde9	fucomp st1	rand
+d8d2	fcom st2	rand
+d8da	fcomp st2	rand
+dde2	fucom st2	rand
+ddea	fucomp st2	rand
+ded9	fcompp	rand
+dae9	fucompp	rand
+41d85048	fcom dword [r8+0x48]	rand
+41dc5840	fcomp qword [r8+0x40]	rand
+41de505a	ficom word [r8+0x5A]	rand
+41da584c	ficomp dword [r8+0x4C]	rand
+dbf1	fcomi st0, st1	rand
+dbf2	fcomi st0, st2	rand
+dff1	fcomip st0, st1	rand
+dff2	fcomip st0, st2	rand
+dbe9	fucomi st0, st1	rand
+dbea	fucomi st0, st2	rand
+dfe9	fucomip st0, st1	rand
+dfea	fucomip st0, st2	rand
+dac2	fcmovb st0, st2	rand
+daca	fcmove st0, st2	rand
+dad2	fcmovbe st0, st2	rand
+dada	fcmovu st0, st2	rand
+dbc2	fcmovnb st0, st2	rand
+dbca	fcmovne st0, st2	rand
+dbd2	fcmovnbe st0, st2	rand
+dbda	fcmovnu st0, st2	rand
+41df909c000000	fist word [r8+0x9C]	rand
+41df989c000000	fistp word [r8+0x9C]	rand
+41df889c000000	fisttp word [r8+0x9C]	rand
+41db90a0000000	fist dword [r8+0xA0]	rand
+41db98a0000000	fistp dword [r8+0xA0]	rand
+41db88a0000000	fisttp dword [r8+0xA0]	rand
+41dfb8a8000000	fistp qword [r8+0xA8]	rand
+41dd88a8000000	fisttp qword [r8+0xA8]	rand
+d8d1	fcom st1	eq
+d8d1	fcom st1	nan
+dde1	fucom st1	eq
+dde1	fucom st1	nan
+dbf1	fcomi st0, st1	eq
+dbf1	fcomi st0, st1	nan
+dfe9	fucomip st0, st1	eq
+dfe9	fucomip st0, st1	nan
+ded9	fcompp	eq
+ded9	fcompp	nan
+d9e4	ftst	eq
+d9e4	ftst	nan

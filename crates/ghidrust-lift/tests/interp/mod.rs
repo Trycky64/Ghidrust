@@ -1,6 +1,10 @@
 use ghidrust_ir::{AddrSpace, OpCode, PcodeOp, Varnode};
 use std::collections::HashMap;
 
+pub mod crypto_ref;
+pub mod f80;
+use f80::F80;
+
 pub const MEM_BASE: u64 = 0xA000;
 
 pub fn hex(s: &str) -> Vec<u8> {
@@ -36,6 +40,14 @@ fn from_u128(v: u128, n: usize) -> Vec<u8> {
     (0..n)
         .map(|i| if i < 16 { (v >> (8 * i)) as u8 } else { 0 })
         .collect()
+}
+
+fn fl(b: &[u8]) -> F80 {
+    match b.len() {
+        4 => F80::from_f64(f32::from_le_bytes(b.try_into().unwrap()) as f64),
+        8 => F80::from_f64(f64::from_le_bytes(b.try_into().unwrap())),
+        _ => F80::decode(b),
+    }
 }
 
 impl Interp {
@@ -140,6 +152,65 @@ impl Interp {
                     self.mem[addr..addr + val.len()].copy_from_slice(val);
                     None
                 }
+                OpCode::Nop => None,
+                OpCode::BoolOr => Some(vec![(inp[0][0] | inp[1][0]) & 1]),
+                OpCode::BoolAnd => Some(vec![inp[0][0] & inp[1][0] & 1]),
+                OpCode::BoolNegate => Some(vec![(inp[0][0] ^ 1) & 1]),
+                OpCode::IntNotEqual => Some(vec![(a != b) as u8]),
+                OpCode::FloatNan => {
+                    let v = fl(&inp[0]);
+                    Some(vec![v.is_nan() as u8])
+                }
+                OpCode::FloatEqual => Some(vec![
+                    (fl(&inp[0]).cmp(&fl(&inp[1])) == Some(std::cmp::Ordering::Equal)) as u8,
+                ]),
+                OpCode::FloatLess => Some(vec![
+                    (fl(&inp[0]).cmp(&fl(&inp[1])) == Some(std::cmp::Ordering::Less)) as u8,
+                ]),
+                OpCode::Int2Float => {
+                    let v = sext(a, isz) as i64;
+                    Some(F80::from_int(v).encode())
+                }
+                OpCode::Float2Float => {
+                    let v = fl(&inp[0]);
+                    Some(match osz {
+                        10 => v.encode(),
+                        8 => v.as_f64().to_le_bytes().to_vec(),
+                        _ => v.as_f32().to_le_bytes().to_vec(),
+                    })
+                }
+                OpCode::FloatTrunc => Some(fl(&inp[0]).trunc_int(osz)),
+                OpCode::FloatRound if osz == 10 => Some(fl(&inp[0]).round_int().encode()),
+                OpCode::FloatNeg if osz == 10 => Some(fl(&inp[0]).neg().encode()),
+                OpCode::FloatAbs if osz == 10 => Some(fl(&inp[0]).abs().encode()),
+                OpCode::FloatSqrt if osz == 10 => Some(fl(&inp[0]).sqrt().encode()),
+                OpCode::FloatAdd | OpCode::FloatSub | OpCode::FloatMult | OpCode::FloatDiv
+                    if osz == 10 =>
+                {
+                    let (x, y) = (fl(&inp[0]), fl(&inp[1]));
+                    Some(
+                        match op.opcode {
+                            OpCode::FloatAdd => x.add(&y),
+                            OpCode::FloatSub => x.sub(&y),
+                            OpCode::FloatMult => x.mul(&y),
+                            _ => x.div(&y),
+                        }
+                        .encode(),
+                    )
+                }
+                OpCode::AesEnc => Some(crypto_ref::aes_round("enc", &inp[0], &inp[1])),
+                OpCode::AesEncLast => Some(crypto_ref::aes_round("enclast", &inp[0], &inp[1])),
+                OpCode::AesDec => Some(crypto_ref::aes_round("dec", &inp[0], &inp[1])),
+                OpCode::AesDecLast => Some(crypto_ref::aes_round("declast", &inp[0], &inp[1])),
+                OpCode::AesImc => Some(crypto_ref::aes_imc(&inp[0])),
+                OpCode::AesKeygenAssist => Some(crypto_ref::aes_keygen(&inp[0], inp[1][0])),
+                OpCode::Sha1NextE => Some(crypto_ref::sha1nexte(&inp[0], &inp[1])),
+                OpCode::Sha1Msg1 => Some(crypto_ref::sha1msg1(&inp[0], &inp[1])),
+                OpCode::Sha1Msg2 => Some(crypto_ref::sha1msg2(&inp[0], &inp[1])),
+                OpCode::Sha1Rnds4 => Some(crypto_ref::sha1rnds4(&inp[0], &inp[1], inp[2][0])),
+                OpCode::Sha256Msg1 => Some(crypto_ref::sha256msg1(&inp[0], &inp[1])),
+                OpCode::Sha256Msg2 => Some(crypto_ref::sha256msg2(&inp[0], &inp[1])),
+                OpCode::Sha256Rnds2 => Some(crypto_ref::sha256rnds2(&inp[0], &inp[1], &inp[2])),
                 OpCode::FloatAdd
                 | OpCode::FloatSub
                 | OpCode::FloatMult

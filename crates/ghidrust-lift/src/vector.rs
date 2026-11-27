@@ -403,6 +403,9 @@ fn lift_inner(b: &mut B<'_>, base: &str, o: &mut [Opd]) -> Option<()> {
         }
         return Some(());
     }
+    if let Some(r) = lift_crypto(b, base, o) {
+        return Some(r);
+    }
     let dst = o.first()?.clone();
     // moves
     match base {
@@ -920,6 +923,23 @@ fn lift_misc(b: &mut B<'_>, base: &str, o: &[Opd], bytes: u32) -> Option<()> {
     }
 }
 
+/// ZF/SF from result, CF as given, OF cleared. `zf_zero` forces ZF=0 (BLSMSK); `no_sf` leaves SF alone.
+fn bmi_flags(b: &mut B<'_>, r: &Varnode, cf_v: Varnode, zf_zero: bool, no_sf: bool) {
+    let sz = r.size;
+    if zf_zero {
+        b.emit(OpCode::Copy, Some(super::zf()), vec![b.c(0, 1)]);
+    } else {
+        let z = b.un(OpCode::IntEqual, 1, vec![r.clone(), b.c(0, sz)]);
+        b.emit(OpCode::Copy, Some(super::zf()), vec![z]);
+    }
+    if !no_sf {
+        let n = b.un(OpCode::IntSLess, 1, vec![r.clone(), b.c(0, sz)]);
+        b.emit(OpCode::Copy, Some(super::sf()), vec![n]);
+    }
+    b.emit(OpCode::Copy, Some(super::cf()), vec![cf_v]);
+    b.emit(OpCode::Copy, Some(super::of()), vec![b.c(0, 1)]);
+}
+
 fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
     let sz = match o.first() {
         Some(Opd::G { size, .. }) => *size,
@@ -927,7 +947,19 @@ fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
     };
     if !matches!(
         base,
-        "andn" | "blsr" | "blsmsk" | "blsi" | "bzhi" | "shlx" | "shrx" | "sarx" | "rorx" | "mulx"
+        "andn"
+            | "blsr"
+            | "blsmsk"
+            | "blsi"
+            | "bzhi"
+            | "shlx"
+            | "shrx"
+            | "sarx"
+            | "rorx"
+            | "mulx"
+            | "pdep"
+            | "pext"
+            | "bextr"
     ) {
         return None;
     }
@@ -939,6 +971,45 @@ fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
                 let s2 = rd(b, &o[2])?;
                 let n = b.un(OpCode::IntNot, sz, vec![s1]);
                 let r = b.un(OpCode::IntAnd, sz, vec![n, s2]);
+                bmi_flags(b, &r, b.c(0, 1), false, false);
+                b.put(&o[0], r, sz);
+            }
+            "pext" | "pdep" => {
+                let src = rd(b, &o[1])?;
+                let mask = rd(b, &o[2])?;
+                let mut acc = b.zero(sz);
+                let mut k = b.zero(1);
+                for i in 0..(sz * 8) as u64 {
+                    let mb = {
+                        let sh = b.un(OpCode::IntRight, sz, vec![mask.clone(), b.c(i, 1)]);
+                        b.un(OpCode::IntAnd, sz, vec![sh, b.c(1, sz)])
+                    };
+                    let (sel, dst_sh) = if base == "pext" {
+                        let sh = b.un(OpCode::IntRight, sz, vec![src.clone(), b.c(i, 1)]);
+                        (sh, k.clone())
+                    } else {
+                        let sh = b.un(OpCode::IntRight, sz, vec![src.clone(), k.clone()]);
+                        (sh, b.c(i, 1))
+                    };
+                    let bit = b.un(OpCode::IntAnd, sz, vec![sel, b.c(1, sz)]);
+                    let bm = b.un(OpCode::IntAnd, sz, vec![bit, mb.clone()]);
+                    let placed = b.un(OpCode::IntLeft, sz, vec![bm, dst_sh]);
+                    acc = b.un(OpCode::IntOr, sz, vec![acc, placed]);
+                    let m1 = b.sub(&mb, 0, 1);
+                    k = b.un(OpCode::IntAdd, 1, vec![k, m1]);
+                }
+                b.put(&o[0], acc, sz);
+            }
+            "bextr" => {
+                let src = rd(b, &o[1])?;
+                let ctl = rd(b, &o[2])?;
+                let start = b.sub(&ctl, 0, 1);
+                let len = b.sub(&ctl, 1, 1);
+                let sh = b.un(OpCode::IntRight, sz, vec![src, start]);
+                let one = b.un(OpCode::IntLeft, sz, vec![b.c(1, sz), len]);
+                let mask = b.un(OpCode::IntSub, sz, vec![one, b.c(1, sz)]);
+                let r = b.un(OpCode::IntAnd, sz, vec![sh, mask]);
+                bmi_flags(b, &r, b.c(0, 1), false, true);
                 b.put(&o[0], r, sz);
             }
             "blsr" | "blsmsk" | "blsi" => {
@@ -946,17 +1017,24 @@ fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
                 let r = match base {
                     "blsr" => {
                         let m1 = b.un(OpCode::IntSub, sz, vec![s.clone(), b.c(1, sz)]);
-                        b.un(OpCode::IntAnd, sz, vec![s, m1])
+                        b.un(OpCode::IntAnd, sz, vec![s.clone(), m1])
                     }
                     "blsmsk" => {
                         let m1 = b.un(OpCode::IntSub, sz, vec![s.clone(), b.c(1, sz)]);
-                        b.un(OpCode::IntXor, sz, vec![s, m1])
+                        b.un(OpCode::IntXor, sz, vec![s.clone(), m1])
                     }
                     _ => {
                         let n = b.un(OpCode::IntNegate, sz, vec![s.clone()]);
-                        b.un(OpCode::IntAnd, sz, vec![s, n])
+                        b.un(OpCode::IntAnd, sz, vec![s.clone(), n])
                     }
                 };
+                let cfv = if base == "blsi" {
+                    let z = b.un(OpCode::IntEqual, 1, vec![s.clone(), b.c(0, sz)]);
+                    b.un(OpCode::BoolNegate, 1, vec![z])
+                } else {
+                    b.un(OpCode::IntEqual, 1, vec![s.clone(), b.c(0, sz)])
+                };
+                bmi_flags(b, &r, cfv, base == "blsmsk", false);
                 b.put(&o[0], r, sz);
             }
             "bzhi" => {
@@ -973,6 +1051,10 @@ fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
                 let inv = b.un(OpCode::IntSub, sz, vec![b.c(1, sz), ltz]);
                 let c = b.un(OpCode::IntMult, sz, vec![s, inv]);
                 let r = b.un(OpCode::IntOr, sz, vec![a, c]);
+                let n8 = b.sub(&idx, 0, 1);
+                let lt1 = b.un(OpCode::IntLess, 1, vec![n8, b.c(sz as u64 * 8, 1)]);
+                let cfv = b.un(OpCode::BoolNegate, 1, vec![lt1]);
+                bmi_flags(b, &r, cfv, false, false);
                 b.put(&o[0], r, sz);
             }
             "shlx" | "shrx" | "sarx" => {
@@ -1017,4 +1099,97 @@ fn lift_bmi(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<Option<()>> {
         }
         Some(())
     })())
+}
+
+fn lift_crypto(b: &mut B<'_>, base: &str, o: &[Opd]) -> Option<()> {
+    let dst = o.first()?.clone();
+    let bytes = vbytes(&dst)?;
+    let ops3 = |o: &[Opd], n: usize| -> Option<(Opd, Opd)> {
+        let a = o.get(..n)?;
+        Some(if n == 2 || a.len() == 2 {
+            (a[0].clone(), a[1].clone())
+        } else {
+            (a[1].clone(), a[2].clone())
+        })
+    };
+    let imm_of = |o: &[Opd]| match o.last() {
+        Some(Opd::I(v)) => Some(*v),
+        _ => None,
+    };
+    let (opc, nvec, imm): (OpCode, usize, Option<u64>) = match base {
+        "aesenc" => (OpCode::AesEnc, 2, None),
+        "aesenclast" => (OpCode::AesEncLast, 2, None),
+        "aesdec" => (OpCode::AesDec, 2, None),
+        "aesdeclast" => (OpCode::AesDecLast, 2, None),
+        "aesimc" => (OpCode::AesImc, 1, None),
+        "aeskeygenassist" => (OpCode::AesKeygenAssist, 1, Some(imm_of(o)?)),
+        "sha1nexte" => (OpCode::Sha1NextE, 2, None),
+        "sha1msg1" => (OpCode::Sha1Msg1, 2, None),
+        "sha1msg2" => (OpCode::Sha1Msg2, 2, None),
+        "sha256msg1" => (OpCode::Sha256Msg1, 2, None),
+        "sha256msg2" => (OpCode::Sha256Msg2, 2, None),
+        "sha1rnds4" => (OpCode::Sha1Rnds4, 2, Some(imm_of(o)?)),
+        "sha256rnds2" => (OpCode::Sha256Rnds2, 3, None),
+        "pclmulqdq" => (OpCode::Nop, 2, Some(imm_of(o)?)),
+        "pclmullqlqdq" => (OpCode::Nop, 2, Some(0x00)),
+        "pclmulhqlqdq" => (OpCode::Nop, 2, Some(0x01)),
+        "pclmullqhqdq" => (OpCode::Nop, 2, Some(0x10)),
+        "pclmulhqhqdq" => (OpCode::Nop, 2, Some(0x11)),
+        _ => return None,
+    };
+    let regs: Vec<Opd> = o
+        .iter()
+        .filter(|x| !matches!(x, Opd::I(_)))
+        .cloned()
+        .collect();
+    let sha_like = nvec != 1 && base.starts_with("sha");
+    let (s1, s2) = if nvec == 1 {
+        (regs.get(1)?.clone(), regs.get(1)?.clone())
+    } else if sha_like || regs.len() == 2 {
+        ops3(&regs, 2)?
+    } else {
+        ops3(&regs, 3)?
+    };
+    let lanes = if base.starts_with("sha") {
+        1
+    } else {
+        bytes / 16
+    };
+    let a = b.read(&s1, bytes)?;
+    let c = b.read(&s2, bytes)?;
+    let mut outl = Vec::new();
+    for lane in 0..lanes {
+        let al = b.sub(&a, lane * 16, 16);
+        let cl = b.sub(&c, lane * 16, 16);
+        let r = if opc == OpCode::Nop {
+            let imm = imm?;
+            let qa = b.sub(&al, if imm & 1 != 0 { 8 } else { 0 }, 8);
+            let qb = b.sub(&cl, if imm & 0x10 != 0 { 8 } else { 0 }, 8);
+            let y = b.un(OpCode::IntZExt, 16, vec![qb]);
+            let mut acc = b.zero(16);
+            for i in 0..64u64 {
+                let sh = b.un(OpCode::IntRight, 8, vec![qa.clone(), b.c(i, 1)]);
+                let bit = b.un(OpCode::IntAnd, 8, vec![sh, b.c(1, 8)]);
+                let bz = b.un(OpCode::IntZExt, 16, vec![bit]);
+                let mk = b.un(OpCode::IntNegate, 16, vec![bz]);
+                let ys = b.un(OpCode::IntLeft, 16, vec![y.clone(), b.c(i, 1)]);
+                let t = b.un(OpCode::IntAnd, 16, vec![ys, mk]);
+                acc = b.un(OpCode::IntXor, 16, vec![acc, t]);
+            }
+            acc
+        } else {
+            let mut ins = if nvec == 1 { vec![cl] } else { vec![al, cl] };
+            if opc == OpCode::Sha256Rnds2 {
+                ins.push(b.vread(0, 16));
+            }
+            if let Some(i) = imm {
+                ins.push(b.c(i & 0xFF, 1));
+            }
+            b.un(opc, 16, ins)
+        };
+        outl.push(r);
+    }
+    let r = b.cat(&outl);
+    b.put(&dst, r, 16);
+    Some(())
 }

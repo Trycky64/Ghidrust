@@ -199,6 +199,50 @@ pub enum OpCode {
     FloatDiv,
     /// IEEE-754 `out = sqrt(in0)`.
     FloatSqrt,
+    /// `out = -in0` (float; size 4, 8 or 10 for x87 extended).
+    FloatNeg,
+    /// `out = |in0|`.
+    FloatAbs,
+    /// `out = (float)in0` from a signed integer.
+    Int2Float,
+    /// `out = (float)in0` between float sizes (round-to-nearest-even).
+    Float2Float,
+    /// `out = nearbyint(in0)` (round-to-nearest-even, float result).
+    FloatRound,
+    /// `out = (int)in0` toward zero; out of range or NaN gives the integer indefinite (MSB only).
+    FloatTrunc,
+    /// `out = in0 == in1` (size 1; false if unordered).
+    FloatEqual,
+    /// `out = in0 < in1` (size 1; false if unordered).
+    FloatLess,
+    /// `out = isnan(in0)` (size 1).
+    FloatNan,
+    /// AES: one encryption round of state in0 with round key in1 (AESENC).
+    AesEnc,
+    /// AES: final encryption round (AESENCLAST).
+    AesEncLast,
+    /// AES: one equivalent-inverse-cipher round (AESDEC).
+    AesDec,
+    /// AES: final decryption round (AESDECLAST).
+    AesDecLast,
+    /// AES: InvMixColumns of in0 (AESIMC).
+    AesImc,
+    /// AES: AESKEYGENASSIST of in0 with round constant in1.
+    AesKeygenAssist,
+    /// SHA-1 NEXTE: in0 = state ABCD, in1 = msg.
+    Sha1NextE,
+    /// SHA-1 MSG1.
+    Sha1Msg1,
+    /// SHA-1 MSG2.
+    Sha1Msg2,
+    /// SHA-1 RNDS4: in2 = function selector constant.
+    Sha1Rnds4,
+    /// SHA-256 MSG1.
+    Sha256Msg1,
+    /// SHA-256 MSG2.
+    Sha256Msg2,
+    /// SHA-256 RNDS2: in0 = CDGH, in1 = ABEF, in2 = WK (xmm0).
+    Sha256Rnds2,
 }
 
 /// One IR operation.

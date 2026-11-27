@@ -18,6 +18,7 @@
 //! * Constants use [`AddrSpace::Constant`] with the operand-appropriate size.
 
 mod vector;
+mod x87;
 
 use ghidrust_decode::Instruction;
 use ghidrust_ir::{AddrSpace, IrSequence, OpCode, PcodeOp, Varnode};
@@ -663,6 +664,9 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
     let addr = insn.address;
     let len = insn.length;
 
+    if let Some(ops) = x87::try_lift(ctx, insn) {
+        return ops;
+    }
     if let Some(ops) = vector::try_lift(ctx, insn) {
         return ops;
     }
