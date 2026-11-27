@@ -3183,11 +3183,12 @@ mod tests {
     }
 
     #[test]
-    fn cmov_is_explicitly_unimplemented_until_conditional_destination_is_supported() {
+    fn cmov_lifts_to_masked_select() {
         // 48 0f 45 c8  cmovne rcx, rax
         let insns = decode_bytes(&[0x48, 0x0f, 0x45, 0xc8], 0xb000, 4).unwrap();
         let seq = lift_instructions(&insns);
-        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Unimplemented));
+        assert!(seq.ops.iter().all(|o| o.opcode != OpCode::Unimplemented));
+        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::IntOr));
     }
 
     #[test]
@@ -3228,11 +3229,12 @@ mod tests {
     }
 
     #[test]
-    fn idiv_is_explicitly_unimplemented_until_double_width_division_is_modeled() {
+    fn idiv_lifts_with_divide_error_trap() {
         // f7 f9  idiv ecx  (single-operand form; writes rax=quot rdx=rem)
         let insns = decode_bytes(&[0xf7, 0xf9], 0x10000, 4).unwrap();
         let seq = lift_instructions(&insns);
-        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Unimplemented));
+        assert!(seq.ops.iter().all(|o| o.opcode != OpCode::Unimplemented));
+        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Trap));
     }
 
     #[test]
