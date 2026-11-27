@@ -6,7 +6,7 @@ Branch `validate/semantics`. All numbers below were measured in this pass; nothi
 
 Fixtures: zlib 1.3.x library sources plus `examples/zpipe.c` (open source), compiled with mingw-w64 gcc at -O0/-O1/-O2/-O3/-Os, each built twice: default (user functions get .pdata) and `-fno-asynchronous-unwind-tables -fno-unwind-tables` (the user code has no .pdata; the CRT objects keep theirs). Truth = distinct addresses of `nm` T/t symbols, minus the `.text` section symbol and `.l_*` assembler labels. Seed kinds in the result: Function Start Search analyzer, found = entry address present.
 
-| Build | truth | found-missing (default, with .pdata) | extra (default) | missing (no user .pdata), before / after prologue fix | extra (no user .pdata), before / after |
+| Build | truth | missing (default, with .pdata) | extra (default) | missing (no user .pdata), before / after prologue fix | extra (no user .pdata), before / after |
 |---|---|---|---|---|---|
 | -O0 | 289 | 0 | 0 | 0 / 0 | 0 / 0 |
 | -O1 | 272 | 0 | 0 | 45 / 19 | 35 / 9 |
