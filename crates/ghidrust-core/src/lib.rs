@@ -21,6 +21,7 @@ pub mod io_util;
 pub mod machine;
 pub mod macho;
 pub mod pe;
+pub mod function_flow;
 pub mod pe_functions;
 pub mod process;
 pub mod program;
@@ -97,7 +98,7 @@ pub use pe_functions::{
     create_function, create_function_with_kind, functions_from_runtime, grow_function,
     parse_export_code_vas, parse_runtime_functions, parse_runtime_functions_report,
     runtime_function_containing, RejectedRuntimeFunction, RuntimeFunction,
-    RuntimeFunctionParseReport,
+    RuntimeFunctionParseReport, InvalidRuntimeRow, UnwindIssue,
 };
 pub use process::{
     launch_command_line, live_process_info_json, process_attach, process_attach_opts,

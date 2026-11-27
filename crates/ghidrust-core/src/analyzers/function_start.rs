@@ -2,10 +2,12 @@
 
 use super::AnalyzerOutput;
 use crate::error::Result;
+use crate::function_flow::{trace_function, FlowTrace};
 use crate::pe_functions::{
     grow_function, parse_export_code_vas, parse_runtime_functions_report, RuntimeFunction,
 };
 use crate::program::{FunctionInfo, FunctionSeedKind, Program};
+use std::collections::{BTreeSet, HashMap};
 
 pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
     let mut seeds: Vec<(u64, FunctionSeedKind, Option<u64>, Option<String>)> = Vec::new();
@@ -103,7 +105,112 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
         }
         merged.push((va, kind, pdata_end, name));
     }
-    let seeds = merged;
+    let mut seeds = merged;
+    let pdata_ranges: Vec<(u64, u64)> = runtime.iter().map(|rf| (rf.begin_va, rf.end_va)).collect();
+    // `jmp [rip+disp]` whose slot is a real IAT entry is an import thunk; the
+    // IAT membership is the evidence, so these are exact entries.
+    let iat: HashMap<u64, String> = prog
+        .imports
+        .iter()
+        .map(|i| {
+            let n = i
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("ord{}", i.ordinal.unwrap_or(0)));
+            (i.iat_va, n)
+        })
+        .collect();
+    let mut thunk_seeds = Vec::new();
+    if !iat.is_empty() {
+        for block in prog.exec_blocks() {
+            let b = &block.bytes;
+            let mut i = 0;
+            while i + 6 <= b.len() {
+                if b[i] == 0xFF && b[i + 1] == 0x25 {
+                    let disp = i32::from_le_bytes(b[i + 2..i + 6].try_into().unwrap());
+                    let jmp_va = block.va + i as u64;
+                    let slot = (jmp_va + 6).wrapping_add_signed(disp as i64);
+                    // `48 ff 25` is the REX.W form; the thunk starts at the prefix.
+                    let rex = i > 0 && b[i - 1] == 0x48;
+                    let va = jmp_va - u64::from(rex);
+                    if let Some(name) = iat.get(&slot) {
+                        if !pdata_ranges.iter().any(|(s, e)| va > *s && va < *e) {
+                            thunk_seeds.push((va, jmp_va + 6, name.clone()));
+                        }
+                    }
+                    i += 6;
+                    continue;
+                }
+                i += 1;
+            }
+        }
+    }
+    let mut thunk_ends: HashMap<u64, u64> = HashMap::new();
+    for (va, end, name) in thunk_seeds {
+        thunk_ends.insert(va, end);
+        if !seeds.iter().any(|s| s.0 == va) {
+            seeds.push((
+                va,
+                FunctionSeedKind::ImportThunk,
+                None,
+                Some(format!("thunk_{name}")),
+            ));
+        }
+    }
+    seeds.sort_by_key(|s| s.0);
+    let mut known: BTreeSet<u64> = seeds
+        .iter()
+        .filter(|s| s.1 != FunctionSeedKind::Prologue || Some(s.0) == prog.entry)
+        .map(|s| s.0)
+        .collect();
+    let mut flow: HashMap<u64, FlowTrace> = HashMap::new();
+    let mut queue: Vec<u64> = seeds.iter().map(|s| s.0).collect();
+    let mut discovered = 0usize;
+    let mut tail_targets = 0usize;
+    let mut rejected_targets = 0usize;
+    while let Some(entry) = queue.pop() {
+        let hard_end = seeds.iter().find(|s| s.0 == entry).and_then(|s| s.2);
+        let trace = trace_function(prog, entry, &known, hard_end);
+        let targets: Vec<(u64, bool)> = trace
+            .calls
+            .iter()
+            .map(|t| (*t, false))
+            .chain(trace.tail_jumps.iter().map(|t| (*t, true)))
+            .collect();
+        flow.insert(entry, trace);
+        for (t, is_tail) in targets {
+            if known.contains(&t) {
+                continue;
+            }
+            let inside_pdata = pdata_ranges.iter().any(|(b, e)| t > *b && t < *e);
+            let inside_rejected = rejected_jump_tables
+                .iter()
+                .any(|r| t >= r.function.begin_va && t < r.function.end_va);
+            let ok = !inside_pdata
+                && !inside_rejected
+                && prog
+                    .blocks
+                    .iter()
+                    .any(|b| b.executable && t >= b.va && t < b.va + b.size)
+                && prog
+                    .read_va(t, 15)
+                    .is_some_and(|b| crate::disasm::decode_one(&b, t).is_ok());
+            if !ok {
+                rejected_targets += 1;
+                continue;
+            }
+            known.insert(t);
+            if let Some(existing) = seeds.iter_mut().find(|s| s.0 == t) {
+                existing.1 = FunctionSeedKind::CallTarget;
+            } else {
+                seeds.push((t, FunctionSeedKind::CallTarget, None, None));
+            }
+            queue.push(t);
+            discovered += 1;
+            tail_targets += usize::from(is_tail);
+        }
+    }
+    seeds.sort_by_key(|s| s.0);
 
     // Grow: end = min(pdata.end, next_seed, first_ret, int3_run>=2, decode_bail)
     let mut raw: Vec<FunctionInfo> = Vec::new();
@@ -112,7 +219,19 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
         // PE runtime-function ends are authoritative metadata. `grow_function`
         // intentionally stops at the first `ret`, which truncates functions with
         // multiple return sites or hot/cold fragments when applied to `.pdata`.
-        let end = resolved_function_end(prog, *entry, kind, *pdata_end, next_seed);
+        let mut end = resolved_function_end(prog, *entry, kind, *pdata_end, next_seed);
+        if let Some(thunk_end) = thunk_ends.get(entry) {
+            end = *thunk_end;
+        } else if pdata_end.is_none() {
+            if let Some(trace) = flow.get(entry) {
+                let strong_next = known.range(*entry + 1..).next().copied();
+                let mut traced = trace.end;
+                if let Some(k) = strong_next {
+                    traced = traced.min(k);
+                }
+                end = end.max(traced.max(*entry + 1));
+            }
+        }
         let name = name_opt
             .clone()
             .or_else(|| {
@@ -149,8 +268,16 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
         .filter(|f| f.seed_kind == Some(FunctionSeedKind::Pdata))
         .count();
     prog.analysis.functions = functions.clone();
+    let tables: usize = flow.values().map(|t| t.tables.len()).sum();
+    let unresolved: usize = flow
+        .values()
+        .map(|t| t.unresolved_indirect_jumps.len())
+        .sum();
     let mut message =
         format!("identified {n} function start(s) ({pdata_n} from PE Exception Directory)");
+    message.push_str(&format!(
+        "; {discovered} entr(ies) from direct call/tail-jump targets ({tail_targets} tail), {rejected_targets} target(s) rejected, {tables} switch table(s) resolved, {unresolved} indirect jump(s) unresolved"
+    ));
     if !rejected_jump_tables.is_empty() {
         let addresses = rejected_jump_tables
             .iter()
@@ -202,9 +329,10 @@ fn seed_priority(k: &FunctionSeedKind) -> u8 {
         FunctionSeedKind::Pdata => 0,
         FunctionSeedKind::Export => 1,
         FunctionSeedKind::MethodPointer => 2,
-        FunctionSeedKind::Prologue => 3,
-        FunctionSeedKind::Manual => 4,
-        FunctionSeedKind::Synthesized => 5,
+        FunctionSeedKind::CallTarget | FunctionSeedKind::ImportThunk => 3,
+        FunctionSeedKind::Prologue => 4,
+        FunctionSeedKind::Manual => 5,
+        FunctionSeedKind::Synthesized => 6,
     }
 }
 
