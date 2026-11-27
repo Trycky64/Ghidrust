@@ -10,6 +10,9 @@ const R64: [&str; 16] = [
     "rax", "rcx", "rdx", "rbx", "rsp", "rbp", "rsi", "rdi", "r8", "r9", "r10", "r11", "r12", "r13",
     "r14", "r15",
 ];
+const R16: [&str; 16] = [
+    "ax", "cx", "dx", "bx", "sp", "bp", "si", "di", "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w",
+];
 const R32: [&str; 16] = [
     "eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi", "r8d", "r9d", "r10d", "r11d", "r12d",
     "r13d", "r14d", "r15d",
@@ -397,9 +400,24 @@ fn sz_of(c: u8, l: u32) -> Sz {
     }
 }
 
+/// Operand size of an `r`-scaled general-purpose operand. A 66h prefix that is
+/// not the mandatory prefix (F3/F2 selected the row, as for POPCNT/LZCNT/TZCNT)
+/// is the operand-size override.
+fn rsz(p: &Pfx) -> u32 {
+    if p.w {
+        8
+    } else if p.mode == LEG && p.p66 && (p.pf3 || p.pf2) {
+        2
+    } else {
+        4
+    }
+}
+
 fn gpr(idx: u8, bytes: u32) -> String {
     if bytes == 8 {
         R64[idx as usize].to_string()
+    } else if bytes == 2 {
+        R16[idx as usize].to_string()
     } else {
         R32[idx as usize].to_string()
     }
@@ -500,13 +518,7 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
             let mut s = sz_of(b[1], l_bytes).mem;
             if b[0] == b'E' {
                 s = match b[1] {
-                    b'r' => {
-                        if p.w {
-                            8
-                        } else {
-                            4
-                        }
-                    }
+                    b'r' => rsz(&p),
                     b'q' => 8,
                     b'b' => 1,
                     b'w' => 2,
@@ -642,13 +654,7 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
             }
             b'G' => {
                 let by = match sc {
-                    b'r' => {
-                        if p.w {
-                            8
-                        } else {
-                            4
-                        }
-                    }
+                    b'r' => rsz(&p),
                     b'q' => 8,
                     _ => 4,
                 };
@@ -660,13 +666,7 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
             }
             b'E' | b'R' => {
                 let by = match sc {
-                    b'r' => {
-                        if p.w {
-                            8
-                        } else {
-                            4
-                        }
-                    }
+                    b'r' => rsz(&p),
                     b'q' => 8,
                     _ => 4,
                 };

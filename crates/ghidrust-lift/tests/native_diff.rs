@@ -840,8 +840,133 @@ fn shifts_and_rotates_match_native() {
 }
 
 #[test]
+fn rotates_by_cl_and_memory_match_native() {
+    let ro1 = CF | OF | PF | ZF | SF | AF;
+    let ron = CF | PF | ZF | SF | AF;
+    let rc1 = CF | OF;
+    let rcn = CF;
+    let mut v = Vec::new();
+    // m = register modrm, mm = [rsi] modrm for rol/ror/rcl/rcr.
+    macro_rules! rot {
+        ($m:literal, $mm:literal, $a:expr, $b:expr) => {
+            for n in [
+                native!(0xd2, $m),
+                native!(0x66, 0xd3, $m),
+                native!(0xd3, $m),
+                native!(0x48, 0xd3, $m),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, false).cl());
+            }
+            for n in [
+                native!(0xd2, $mm),
+                native!(0x66, 0xd3, $mm),
+                native!(0xd3, $mm),
+                native!(0x48, 0xd3, $mm),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, true).cl());
+            }
+            for n in [
+                native!(0xd0, $mm),
+                native!(0xd1, $mm),
+                native!(0x66, 0xd1, $mm),
+                native!(0x48, 0xd1, $mm),
+            ] {
+                v.push(case(n, $a, $a, Fault::None, true));
+            }
+            for n in [
+                native!(0xc0, $mm, 0x03),
+                native!(0xc1, $mm, 0x05),
+                native!(0x66, 0xc1, $mm, 0x11),
+                native!(0x48, 0xc1, $mm, 0x3f),
+                native!(0xc0, $mm, 0x09),
+                native!(0x48, 0xc1, $mm, 0x41),
+            ] {
+                v.push(case(n, $a, $b, Fault::None, true));
+            }
+        };
+    }
+    rot!(0xc0, 0x06, ro1, ron);
+    rot!(0xc8, 0x0e, ro1, ron);
+    rot!(0xd0, 0x16, rc1, rcn);
+    rot!(0xd8, 0x1e, rc1, rcn);
+    for c in &v {
+        check(c);
+    }
+}
+
+fn for_mem(v: &mut Vec<Case>, n: (Vec<u8>, Native), m1: u64, m2: u64) {
+    let mem = n.0.last() == Some(&0x06);
+    v.push(case(n, m1, m2, Fault::None, mem));
+}
+
+#[test]
+fn popcnt_lzcnt_tzcnt_bsf_bsr_match_native() {
+    let has_lzcnt = {
+        let r = core::arch::x86_64::__cpuid(0x8000_0001);
+        r.ecx & (1 << 5) != 0
+    };
+    assert!(has_lzcnt, "host lacks LZCNT");
+    assert!(is_x86_feature_detected!("popcnt"));
+    assert!(is_x86_feature_detected!("bmi1"));
+    let mut v = Vec::new();
+    // popcnt: ZF only (CF OF SF AF PF cleared)
+    for n in [
+        native!(0xf3, 0x48, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xb8, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xb8, 0x06),
+        native!(0xf3, 0x0f, 0xb8, 0x06),
+    ] {
+        for_mem(&mut v, n, ALL, ALL);
+    }
+    // lzcnt / tzcnt: CF and ZF defined; OF SF PF AF undefined
+    for n in [
+        native!(0xf3, 0x48, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xbd, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x66, 0x0f, 0xbc, 0xc1),
+        native!(0xf3, 0x48, 0x0f, 0xbd, 0x06),
+        native!(0xf3, 0x48, 0x0f, 0xbc, 0x06),
+    ] {
+        for_mem(&mut v, n, CF | ZF, CF | ZF);
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
+fn bsf_bsr_match_native() {
+    // ZF defined; destination unchanged when the source is zero (observed on hardware).
+    let mut v = Vec::new();
+    for n in [
+        native!(0x48, 0x0f, 0xbc, 0xc1),
+        native!(0x0f, 0xbc, 0xc1),
+        native!(0x66, 0x0f, 0xbc, 0xc1),
+        native!(0x48, 0x0f, 0xbd, 0xc1),
+        native!(0x0f, 0xbd, 0xc1),
+        native!(0x66, 0x0f, 0xbd, 0xc1),
+        native!(0x48, 0x0f, 0xbc, 0x06),
+        native!(0x48, 0x0f, 0xbd, 0x06),
+    ] {
+        for_mem(&mut v, n, ZF, ZF);
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
 fn cdq_cqo_match_native() {
-    for n in [native!(0x99), native!(0x48, 0x99)] {
+    for n in [
+        native!(0x99),
+        native!(0x48, 0x99),
+        native!(0x98),
+        native!(0x66, 0x98),
+        native!(0x48, 0x98),
+    ] {
         check(&case(n, ALL, ALL, Fault::None, false));
     }
 }

@@ -67,7 +67,8 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
                     && b[i - 2] == 0x89
                     && b[i - 1] == 0xE5;
                 if !mid_frame {
-                    seeds.push((block.va + i as u64, FunctionSeedKind::Prologue, None, None));
+                    let start = push_run_start(b, i);
+                    seeds.push((block.va + start as u64, FunctionSeedKind::Prologue, None, None));
                 }
             }
             i += 1;
@@ -310,6 +311,51 @@ pub fn run(prog: &mut Program) -> Result<AnalyzerOutput> {
     })
 }
 
+/// A standalone `sub rsp, imm` found after callee-saved `push`/register-move/
+/// spill instructions is the tail of a prologue: back up over the contiguous run
+/// (`push` 50..57 optionally 41-prefixed, `mov r64,r64`, `mov [rsp+d8],r64`) when the run itself starts right after padding or a
+/// terminator (ret, int3, nop padding, zero fill or an unconditional jmp), so
+/// the seed lands on the real function entry.
+fn push_run_start(b: &[u8], sub_at: usize) -> usize {
+    let mut i = sub_at;
+    loop {
+        if i >= 2 && b[i - 2] == 0x41 && (0x50..=0x57).contains(&b[i - 1]) {
+            i -= 2;
+        } else if i >= 1 && (0x50..=0x57).contains(&b[i - 1]) {
+            i -= 1;
+        } else if i >= 3
+            && matches!(b[i - 3], 0x48 | 0x49 | 0x4C | 0x4D)
+            && matches!(b[i - 2], 0x89 | 0x8B)
+            && b[i - 1] & 0xC0 == 0xC0
+        {
+            // mov r64, r64
+            i -= 3;
+        } else if i >= 2 && matches!(b[i - 2], 0x89 | 0x8B) && b[i - 1] & 0xC0 == 0xC0 {
+            // mov r32, r32
+            i -= 2;
+        } else if i >= 5
+            && matches!(b[i - 5], 0x48 | 0x4C)
+            && b[i - 4] == 0x89
+            && b[i - 3] & 0xC7 == 0x44
+            && b[i - 2] == 0x24
+        {
+            // mov [rsp+disp8], r64 (home-space spill)
+            i -= 5;
+        } else {
+            break;
+        }
+    }
+    if i == sub_at {
+        return sub_at;
+    }
+    let after_jmp = (i >= 5 && b[i - 5] == 0xE9) || (i >= 2 && b[i - 2] == 0xEB);
+    match i.checked_sub(1).map(|p| b[p]) {
+        None | Some(0xCC) | Some(0x90) | Some(0xC3) | Some(0x00) => i,
+        _ if after_jmp => i,
+        _ => sub_at,
+    }
+}
+
 fn resolved_function_end(
     prog: &Program,
     entry: u64,
@@ -357,6 +403,24 @@ fn seed_priority(k: &FunctionSeedKind) -> u8 {
 mod tests {
     use super::*;
     use crate::program::MemoryBlock;
+
+    #[test]
+    fn sub_rsp_seed_backs_up_over_prologue_saves_after_padding() {
+        // ret; push r15; push rbx; mov rbx,rcx; mov ebp,edx; sub rsp,0x28
+        let b = [
+            0xC3, 0x41, 0x57, 0x53, 0x48, 0x89, 0xCB, 0x89, 0xD5, 0x48, 0x83, 0xEC, 0x28,
+        ];
+        assert_eq!(push_run_start(&b, 9), 1);
+        // preceded by an arbitrary instruction byte: keep the weak seed in place
+        let c = [0x8B, 0x45, 0x53, 0x48, 0x83, 0xEC, 0x28];
+        assert_eq!(push_run_start(&c, 3), 3);
+        // no pushes at all
+        let d = [0xCC, 0x48, 0x83, 0xEC, 0x28];
+        assert_eq!(push_run_start(&d, 1), 1);
+        // after a jmp rel32 the push run starts a new function
+        let e = [0xE9, 1, 0, 0, 0, 0x55, 0x48, 0x83, 0xEC, 0x20];
+        assert_eq!(push_run_start(&e, 6), 5);
+    }
 
     fn program_with_early_return() -> Program {
         let mut prog = Program::new("pdata-span".into(), "PE32+");
