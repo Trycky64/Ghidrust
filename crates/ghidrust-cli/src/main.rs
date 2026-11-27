@@ -1978,6 +1978,9 @@ fn cmd_batch_decompile(args: &[String], json: bool) -> ExitCode {
             } else {
                 eprintln!("[batch] {} attempted: {} complete, {} unstructured fallback, {} partial, {} failed, workers={}/{}, {:.1} fn/s, peak private commit {:.0} MiB", result.attempted, result.succeeded, result.unstructured_fallback, result.partial, result.failed, result.effective_workers, result.requested_workers, result.throughput_fn_per_sec, result.peak_committed_mb);
             }
+            // Intended: exit 0 only when every function is complete or an
+            // unstructured fallback; exit 1 when any function is partial or
+            // failed (results are still fully written to --output).
             if result.failed == 0 && result.partial == 0 {
                 ExitCode::SUCCESS
             } else {
