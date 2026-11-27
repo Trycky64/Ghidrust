@@ -863,8 +863,12 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
             }
         }
         // PUSHF / POPF (rex.w doesn't matter — these push RFLAGS)
+        0x9C if op16 => ("pushfw".into(), String::new()),
+        0x9D if op16 => ("popfw".into(), String::new()),
         0x9C => ("pushfq".into(), String::new()),
         0x9D => ("popfq".into(), String::new()),
+        0x9E => ("sahf".into(), String::new()),
+        0x9F => ("lahf".into(), String::new()),
         // HLT
         0xF4 => ("hlt".into(), String::new()),
         // Single-bit status/direction flag manipulation.
@@ -1571,52 +1575,46 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
                 }
             }
         }
-        // MOVSQ/MOVSD/MOVSW string move. F3 repeats the selected width.
-        0xA5 => {
-            if pfx.addr_size {
+        // String instructions. The repeat prefix and width stay in the mnemonic
+        // because Instruction has no prefix field; a 67h prefix is carried as the
+        // "addr32" operand and selects ESI/EDI/ECX.
+        0xA4..=0xA7 | 0xAA..=0xAF => {
+            if matches!(pfx.seg, Some("fs" | "gs")) {
                 return Err(Error::Decode(
-                    "64-bit mode address-size override (67h) is not supported for string operands"
-                        .into(),
+                    "FS/GS override on string instructions is not supported".into(),
                 ));
             }
-            let mnemonic = match gp_width(pfx) {
-                8 => "movsq",
-                2 => "movsw",
-                _ => "movsd",
-            };
-            let mnemonic = if pfx.rep {
-                format!("rep {mnemonic}")
-            } else if pfx.repne {
-                format!("repne {mnemonic}")
+            let byte_form = op & 1 == 0;
+            let sfx = if byte_form {
+                "b"
             } else {
-                mnemonic.to_string()
+                match gp_width(pfx) {
+                    8 => "q",
+                    2 => "w",
+                    _ => "d",
+                }
             };
-            (mnemonic, String::new())
-        }
-        // REP STOSB and REP STOSW/STOSD/STOSQ. The repeat prefix and width
-        // stay in the mnemonic because Instruction has no prefix field.
-        0xAA if pfx.rep => {
-            if pfx.addr_size {
-                return Err(Error::Decode(
-                    "64-bit mode address-size override (67h) is not supported for string operands"
-                        .into(),
-                ));
-            }
-            ("rep stosb".into(), String::new())
-        }
-        0xAB if pfx.rep => {
-            if pfx.addr_size {
-                return Err(Error::Decode(
-                    "64-bit mode address-size override (67h) is not supported for string operands"
-                        .into(),
-                ));
-            }
-            let mnemonic = match gp_width(pfx) {
-                8 => "rep stosq",
-                2 => "rep stosw",
-                _ => "rep stosd",
+            let base = match op {
+                0xA4 | 0xA5 => "movs",
+                0xA6 | 0xA7 => "cmps",
+                0xAA | 0xAB => "stos",
+                0xAC | 0xAD => "lods",
+                _ => "scas",
             };
-            (mnemonic.into(), String::new())
+            let compares = matches!(base, "cmps" | "scas");
+            let prefix = if pfx.rep {
+                if compares {
+                    "repe "
+                } else {
+                    "rep "
+                }
+            } else if pfx.repne {
+                "repne "
+            } else {
+                ""
+            };
+            let operands = if pfx.addr_size { "addr32" } else { "" };
+            (format!("{prefix}{base}{sfx}"), operands.to_string())
         }
         // FE /0 INC and /1 DEC r/m8.
         0xFE => {
@@ -2311,5 +2309,41 @@ mod tests {
         let word = decode_one(&[0x66, 0xf3, 0xab], 0x1000).unwrap();
         assert_eq!(word.mnemonic, "rep stosw");
         assert_eq!(word.length, 3);
+    }
+    #[test]
+    fn decodes_flag_transfer_string_and_segment_forms() {
+        let d = |b: &[u8]| decode_one(b, 0x1000).unwrap();
+        assert_eq!(d(&[0x9f]).mnemonic, "lahf");
+        assert_eq!(d(&[0x9e]).mnemonic, "sahf");
+        assert_eq!(d(&[0x9c]).mnemonic, "pushfq");
+        assert_eq!(d(&[0x66, 0x9d]).mnemonic, "popfw");
+        assert_eq!(d(&[0xa8, 0x80]).operands, "al, -0x80");
+        let jmp = d(&[0x48, 0xff, 0x25, 0x10, 0, 0, 0]);
+        assert_eq!((jmp.mnemonic.as_str(), jmp.length), ("jmp", 7));
+        let by_cl = d(&[0x48, 0xd3, 0x26]);
+        assert_eq!(by_cl.mnemonic, "shl");
+        assert_eq!(by_cl.operands, "qword ptr [rsi], cl");
+        assert_eq!(d(&[0xd0, 0xe4]).operands, "ah, 1");
+        assert_eq!(d(&[0x88, 0xcc]).operands, "ah, cl");
+        assert_eq!(d(&[0x40, 0x88, 0xcc]).operands, "spl, cl");
+        assert_eq!(d(&[0x65, 0x48, 0x8b, 0x06]).operands, "rax, gs:[rsi]");
+        assert_eq!(d(&[0x67, 0x8b, 0x06]).operands, "eax, addr32:[esi]");
+        for (bytes, mnemonic, operands) in [
+            (&[0xf3_u8, 0xa4][..], "rep movsb", ""),
+            (&[0xf3, 0x48, 0xa5], "rep movsq", ""),
+            (&[0xf3, 0xa6], "repe cmpsb", ""),
+            (&[0xf2, 0xaf], "repne scasd", ""),
+            (&[0xac], "lodsb", ""),
+            (&[0x66, 0xab], "stosw", ""),
+            (&[0xf3, 0x67, 0xa5], "rep movsd", "addr32"),
+        ] {
+            let i = d(bytes);
+            assert_eq!(
+                (i.mnemonic.as_str(), i.operands.as_str()),
+                (mnemonic, operands)
+            );
+            assert_eq!(i.length as usize, bytes.len());
+        }
+        assert!(decode_one(&[0x64, 0xa4], 0x1000).is_err());
     }
 }

@@ -6,7 +6,7 @@
 
 use ghidrust_decode::decode_one;
 use ghidrust_ir::{AddrSpace, OpCode, PcodeOp, Varnode};
-use ghidrust_lift::{flag_off, lift_instruction};
+use ghidrust_lift::{flag_off, lift_instruction, seg_off};
 use std::collections::HashMap;
 
 const CF: u64 = 0x1;
@@ -15,6 +15,7 @@ const AF: u64 = 0x10;
 const ZF: u64 = 0x40;
 const SF: u64 = 0x80;
 const OF: u64 = 0x800;
+const DF: u64 = 0x400;
 const ALL: u64 = CF | PF | AF | ZF | SF | OF;
 
 type Native = unsafe fn(u64, u64, u64, u64, *mut u64) -> (u64, u64, u64, u64);
@@ -25,8 +26,8 @@ macro_rules! sh_one {
     };
 }
 
-macro_rules! native {
-    ($($b:literal),+) => {{
+macro_rules! native_x {
+    ([$($pre:literal),*]; [$($post:literal),*]; $($b:literal),+) => {{
         unsafe fn f(a: u64, c: u64, d: u64, fl: u64, m: *mut u64) -> (u64, u64, u64, u64) {
             let ra: u64;
             let rc: u64;
@@ -36,9 +37,12 @@ macro_rules! native {
                 core::arch::asm!(
                     "push {f}",
                     "popfq",
+                    $($pre,)*
                     $(concat!(".byte ", stringify!($b)),)+
+                    $($post,)*
                     "pushfq",
                     "pop {f}",
+                    "cld",
                     f = inout(reg) fl => fo,
                     inout("rax") a => ra,
                     inout("rcx") c => rc,
@@ -49,6 +53,43 @@ macro_rules! native {
             (ra, rc, rd, fo)
         }
         (vec![$($b as u8),+], f as Native)
+    }};
+}
+
+macro_rules! native {
+    ($($b:literal),+) => {
+        native_x!([]; []; $($b),+)
+    };
+}
+
+type StrNative = unsafe fn(u64, u64, u64, u64, u64) -> (u64, u64, u64, u64, u64);
+
+macro_rules! native_str {
+    ($($b:literal),+) => {{
+        unsafe fn f(a: u64, c: u64, s: u64, d: u64, fl: u64) -> (u64, u64, u64, u64, u64) {
+            let ra: u64;
+            let rc: u64;
+            let rs: u64;
+            let rd: u64;
+            let fo: u64;
+            unsafe {
+                core::arch::asm!(
+                    "push {f}",
+                    "popfq",
+                    $(concat!(".byte ", stringify!($b)),)+
+                    "pushfq",
+                    "pop {f}",
+                    "cld",
+                    f = inout(reg) fl => fo,
+                    inout("rax") a => ra,
+                    inout("rcx") c => rc,
+                    inout("rsi") s => rs,
+                    inout("rdi") d => rd,
+                );
+            }
+            (ra, rc, rs, rd, fo)
+        }
+        (vec![$($b as u8),+], f as StrNative)
     }};
 }
 
@@ -65,6 +106,36 @@ struct Case {
     mask_n: u64,
     fault: Fault,
     uses_mem: bool,
+    cl: bool,
+    pop_rax: bool,
+    stack_in: bool,
+    rsi: Option<u64>,
+    gs: bool,
+    low: bool,
+}
+
+impl Case {
+    fn cl(mut self) -> Self {
+        self.cl = true;
+        self
+    }
+    fn pop_rax(mut self) -> Self {
+        self.pop_rax = true;
+        self
+    }
+    fn stack_in(mut self) -> Self {
+        self.stack_in = true;
+        self
+    }
+    fn gs(mut self, rsi: Option<u64>) -> Self {
+        self.gs = true;
+        self.rsi = rsi;
+        self
+    }
+    fn low(mut self) -> Self {
+        self.low = true;
+        self
+    }
 }
 
 fn faults(f: Fault, a: u64, c: u64, d: u64) -> bool {
@@ -114,14 +185,27 @@ fn faults(f: Fault, a: u64, c: u64, d: u64) -> bool {
     }
 }
 
-#[derive(Default)]
 struct Machine {
-    gpr: [u64; 16],
+    gpr: Vec<u64>,
     flags: HashMap<u64, u8>,
     uniq: HashMap<Varnode, u128>,
     mem: HashMap<u64, u8>,
     trapped: bool,
 }
+
+impl Default for Machine {
+    fn default() -> Self {
+        Machine {
+            gpr: vec![0; 0x30],
+            flags: HashMap::new(),
+            uniq: HashMap::new(),
+            mem: HashMap::new(),
+            trapped: false,
+        }
+    }
+}
+
+const ENTRY: u64 = 0x1000;
 
 fn mask(size: u32) -> u128 {
     if size >= 16 {
@@ -178,7 +262,15 @@ impl Machine {
     }
 
     fn run(&mut self, ops: &[PcodeOp]) -> Result<(), String> {
-        for op in ops {
+        let mut i = 0usize;
+        let mut steps = 0u32;
+        while i < ops.len() {
+            let op = &ops[i];
+            i += 1;
+            steps += 1;
+            if steps > 200_000 {
+                return Err("step limit".into());
+            }
             let a = op.inputs.first().map(|v| self.read(v)).unwrap_or(0);
             let b = op.inputs.get(1).map(|v| self.read(v)).unwrap_or(0);
             let asz = op.inputs.first().map(|v| v.size).unwrap_or(0);
@@ -199,6 +291,40 @@ impl Machine {
                         self.mem.insert(addr + i as u64, (v >> (8 * i)) as u8);
                     }
                     continue;
+                }
+                OpCode::Branch | OpCode::CBranch => {
+                    let (taken, target) = if op.opcode == OpCode::Branch {
+                        (true, a)
+                    } else {
+                        (a != 0, b)
+                    };
+                    if taken {
+                        if target as u64 == ENTRY {
+                            i = 0;
+                            continue;
+                        }
+                        return Ok(());
+                    }
+                    continue;
+                }
+                OpCode::Push => {
+                    let sp = self.gpr[4].wrapping_sub(asz as u64);
+                    self.gpr[4] = sp;
+                    for k in 0..asz {
+                        self.mem.insert(sp + k as u64, (a >> (8 * k)) as u8);
+                    }
+                    continue;
+                }
+                OpCode::Pop => {
+                    let out = op.output.as_ref().unwrap();
+                    let sp = self.gpr[4];
+                    let mut v = 0u128;
+                    for k in 0..out.size {
+                        let byte = self.mem.get(&(sp + k as u64)).ok_or("pop from unmapped")?;
+                        v |= (*byte as u128) << (8 * k);
+                    }
+                    self.gpr[4] = sp.wrapping_add(out.size as u64);
+                    v
                 }
                 OpCode::Load => {
                     let out = op.output.as_ref().unwrap();
@@ -256,7 +382,8 @@ impl Machine {
                 0
             }
         };
-        f(flag_off::CF, CF)
+        f(flag_off::DF, DF)
+            | f(flag_off::CF, CF)
             | f(flag_off::PF, PF)
             | f(flag_off::AF, AF)
             | f(flag_off::ZF, ZF)
@@ -284,11 +411,13 @@ const EDGES: [u64; 16] = [
     0x1234_5678_9abc_def0,
 ];
 const DX: [u64; 5] = [0, 1, u64::MAX, 0x8000_0000_0000_0000, 0x0fed_cba9_8765_4321];
-const FLAGS_IN: [u64; 4] = [
+const FLAGS_IN: [u64; 6] = [
     0x202,
     0x202 | ALL,
     0x202 | CF | ZF,
     0x202 | OF | SF | PF | AF,
+    0x202 | DF | CF | PF,
+    0x202 | DF | ALL,
 ];
 
 fn check(case: &Case) {
@@ -317,12 +446,37 @@ fn check(case: &Case) {
                     m.gpr[0] = a;
                     m.gpr[1] = c;
                     m.gpr[2] = d;
+                    m.gpr[4] = 0x7000_0100;
                     let mut cell: u64 = c;
-                    let ptr = &mut cell as *mut u64;
-                    m.gpr[6] = ptr as u64;
+                    let ptr = if case.low {
+                        low_region() as *mut u64
+                    } else {
+                        &mut cell as *mut u64
+                    };
+                    unsafe { ptr.write(c) };
+                    m.gpr[6] = case.rsi.unwrap_or(if case.low {
+                        ptr as u64 | 0x1234_0000_0000
+                    } else {
+                        ptr as u64
+                    });
+                    let rsi_in = m.gpr[6];
                     if case.uses_mem {
                         for i in 0..8 {
                             m.mem.insert(ptr as u64 + i, (c >> (8 * i)) as u8);
+                        }
+                    }
+                    if case.gs {
+                        let teb = teb_base();
+                        m.gpr[seg_off::GS as usize] = teb;
+                        for i in 0..0x100u64 {
+                            m.mem
+                                .insert(teb + i, unsafe { ((teb + i) as *const u8).read() });
+                        }
+                    }
+                    if case.stack_in {
+                        let v = (d & (ALL | DF)) | 0x202;
+                        for i in 0..8 {
+                            m.mem.insert(m.gpr[4] + i, (v >> (8 * i)) as u8);
                         }
                     }
                     for (off, bit) in [
@@ -332,6 +486,7 @@ fn check(case: &Case) {
                         (flag_off::ZF, ZF),
                         (flag_off::SF, SF),
                         (flag_off::OF, OF),
+                        (flag_off::DF, DF),
                     ] {
                         m.flags.insert(off, u8::from(fl & bit != 0));
                     }
@@ -345,7 +500,17 @@ fn check(case: &Case) {
                     if expect_fault {
                         continue;
                     }
-                    let (ra, rc, rd, fo) = unsafe { (case.native)(a, c, d, fl, ptr) };
+                    if case.pop_rax {
+                        let mut v = 0u64;
+                        for i in 0..8 {
+                            v |= (m.mem[&(m.gpr[4] + i)] as u64) << (8 * i);
+                        }
+                        m.gpr[0] = v;
+                        m.gpr[4] += 8;
+                        assert_eq!(m.gpr[4], 0x7000_0100, "unbalanced stack");
+                    }
+                    let (ra, rc, rd, fo) = unsafe { (case.native)(a, c, d, fl, rsi_in as *mut u64) };
+                    let cell = unsafe { ptr.read() };
                     let ctx = format!(
                         "{} {} a={a:#x} c={c:#x} d={d:#x} fl={fl:#x}",
                         insn.mnemonic, insn.operands
@@ -353,8 +518,24 @@ fn check(case: &Case) {
                     assert_eq!(m.gpr[0], ra, "rax {ctx}");
                     assert_eq!(m.gpr[1], rc, "rcx {ctx}");
                     assert_eq!(m.gpr[2], rd, "rdx {ctx}");
-                    assert_eq!(cell, c, "native memory side effect {ctx}");
-                    let mk = if shift_count(&insn.operands) == Some(1) {
+                    let model_cell = (0..8).fold(0u64, |acc, i| {
+                        let byte = m.mem.get(&(ptr as u64 + i)).copied().unwrap_or(0);
+                        acc | (byte as u64) << (8 * i)
+                    });
+                    if case.uses_mem {
+                        assert_eq!(model_cell, cell, "memory {ctx}");
+                    } else {
+                        assert_eq!(cell, c, "native memory side effect {ctx}");
+                    }
+                    let mk = if case.cl {
+                        let width = case_width(&insn.operands, &insn.mnemonic);
+                        let cnt = (c & 0xff) & if width == 8 { 63 } else { 31 };
+                        match cnt {
+                            0 => ALL,
+                            1 => case.mask,
+                            _ => case.mask_n,
+                        }
+                    } else if shift_count(&insn.operands) == Some(1) {
                         case.mask
                     } else {
                         case.mask_n
@@ -366,6 +547,41 @@ fn check(case: &Case) {
         }
     }
     assert!(runs > 0);
+}
+
+fn case_width(operands: &str, _mnemonic: &str) -> u32 {
+    let dst = operands.split(',').next().unwrap_or("").trim();
+    if dst.starts_with("qword") || dst.starts_with('r') {
+        8
+    } else {
+        4
+    }
+}
+
+fn teb_base() -> u64 {
+    let t: u64;
+    unsafe { core::arch::asm!("mov {}, gs:[0x30]", out(reg) t) };
+    t
+}
+
+#[link(name = "kernel32")]
+unsafe extern "system" {
+    fn VirtualAlloc(addr: *mut u8, size: usize, kind: u32, protect: u32) -> *mut u8;
+}
+
+fn low_region() -> *mut u8 {
+    use std::sync::OnceLock;
+    static BASE: OnceLock<usize> = OnceLock::new();
+    *BASE.get_or_init(|| {
+        for i in 1..64usize {
+            let want = 0x1000_0000 + i * 0x10_0000;
+            let got = unsafe { VirtualAlloc(want as *mut u8, 0x4000, 0x3000, 0x04) };
+            if got as usize == want {
+                return want;
+            }
+        }
+        panic!("could not reserve test memory below 4 GiB");
+    }) as *mut u8
 }
 
 fn shift_count(operands: &str) -> Option<u64> {
@@ -395,6 +611,12 @@ fn case(
         mask_n,
         fault,
         uses_mem,
+        cl: false,
+        pop_rax: false,
+        stack_in: false,
+        rsi: None,
+        gs: false,
+        low: false,
     }
 }
 
@@ -621,5 +843,463 @@ fn shifts_and_rotates_match_native() {
 fn cdq_cqo_match_native() {
     for n in [native!(0x99), native!(0x48, 0x99)] {
         check(&case(n, ALL, ALL, Fault::None, false));
+    }
+}
+
+#[test]
+fn test_accumulator_immediate_matches_native() {
+    let m = CF | PF | ZF | SF | OF;
+    for n in [
+        native!(0xa8, 0x80),
+        native!(0xa8, 0x01),
+        native!(0x66, 0xa9, 0x00, 0x80),
+        native!(0xa9, 0x00, 0x00, 0x00, 0x80),
+        native!(0xa9, 0xff, 0xff, 0xff, 0x7f),
+        native!(0x48, 0xa9, 0x00, 0x00, 0x00, 0x80),
+        native!(0x48, 0xa9, 0xf0, 0xff, 0xff, 0x7f),
+    ] {
+        check(&case(n, m, m, Fault::None, false));
+    }
+}
+
+#[test]
+fn rex_w_jmp_rip_relative_decodes_and_lifts() {
+    let insn = decode_one(&[0x48, 0xff, 0x25, 0x10, 0x00, 0x00, 0x00], 0x1000).unwrap();
+    assert_eq!(insn.mnemonic, "jmp");
+    assert_eq!(insn.length, 7);
+    assert_eq!(insn.operands, "[rip+0x10]");
+    let ops = lift_instruction(&insn);
+    let load = ops.iter().find(|o| o.opcode == OpCode::Load).unwrap();
+    assert_eq!(load.output.as_ref().unwrap().size, 8);
+    let pre: Vec<PcodeOp> = ops
+        .iter()
+        .take_while(|o| o.opcode != OpCode::BranchInd)
+        .cloned()
+        .collect();
+    let mut m = Machine::default();
+    for i in 0..8u64 {
+        m.mem.insert(0x1017 + i, 0x11 * (i as u8 + 1));
+    }
+    m.run(&pre).unwrap();
+    let br = ops.iter().find(|o| o.opcode == OpCode::BranchInd).unwrap();
+    assert_eq!(m.read(&br.inputs[0]), 0x8877_6655_4433_2211);
+    let insn = decode_one(&[0xff, 0x25, 0x10, 0x00, 0x00, 0x00], 0x1000).unwrap();
+    assert_eq!(insn.length, 6);
+}
+
+fn has_lahf_sahf() -> bool {
+    let r = unsafe { core::arch::x86_64::__cpuid(0x8000_0001) };
+    r.ecx & 1 != 0
+}
+
+#[test]
+fn lahf_sahf_match_native() {
+    assert!(has_lahf_sahf(), "CPUID.80000001H:ECX.LAHF-SAHF is required");
+    let sahf_flags = CF | PF | AF | ZF | SF;
+    check(&case(native!(0x9f), ALL, ALL, Fault::None, false));
+    check(&case(
+        native!(0x9e),
+        sahf_flags,
+        sahf_flags,
+        Fault::None,
+        false,
+    ));
+    // OF is not written by SAHF, so it must keep its input value.
+    check(&case(native!(0x9e), ALL, ALL, Fault::None, false));
+}
+
+#[test]
+fn pushf_popf_match_native() {
+    // Compared bits: CF PF AF ZF SF DF OF plus the always-set bit 1 and IF.
+    // IF is a constant 1 in the model (user mode). TF, AC, NT, RF, IOPL, ID,
+    // VM are not modeled: POPF is fed only sanitized values so the native run
+    // never sets TF (single-step) or AC.
+    check(
+        &case(
+            native_x!([]; ["pop rax"]; 0x9c),
+            ALL,
+            ALL,
+            Fault::None,
+            false,
+        )
+        .pop_rax(),
+    );
+    let popf = native_x!(
+        ["push rdx", "and rdx, 0xcd5", "or rdx, 0x202", "xchg rdx, [rsp]"];
+        [];
+        0x9d
+    );
+    check(&case(popf, ALL | DF, ALL | DF, Fault::None, false).stack_in());
+}
+
+#[test]
+fn shifts_by_one_cl_and_memory_match_native() {
+    let sh1 = CF | PF | ZF | SF | OF;
+    let shn = CF | PF | ZF | SF;
+    let mut v = Vec::new();
+    // By 1 (D0/D1): OF is defined.
+    for n in [
+        native!(0xd0, 0xe0),
+        native!(0xd1, 0xe0),
+        native!(0x66, 0xd1, 0xe0),
+        native!(0x48, 0xd1, 0xe0),
+        native!(0xd0, 0xe8),
+        native!(0xd1, 0xe8),
+        native!(0x48, 0xd1, 0xe8),
+        native!(0xd0, 0xf8),
+        native!(0x66, 0xd1, 0xf8),
+        native!(0x48, 0xd1, 0xf8),
+    ] {
+        v.push(case(n, sh1, sh1, Fault::None, false));
+    }
+    // By CL (D2/D3), counts come from rcx edge values and are masked by the CPU.
+    for n in [
+        native!(0xd2, 0xe0),
+        native!(0x66, 0xd3, 0xe0),
+        native!(0xd3, 0xe0),
+        native!(0x48, 0xd3, 0xe0),
+        native!(0xd2, 0xe8),
+        native!(0x66, 0xd3, 0xe8),
+        native!(0xd3, 0xe8),
+        native!(0x48, 0xd3, 0xe8),
+        native!(0xd2, 0xf8),
+        native!(0x66, 0xd3, 0xf8),
+        native!(0xd3, 0xf8),
+        native!(0x48, 0xd3, 0xf8),
+    ] {
+        v.push(case(n, sh1, shn, Fault::None, false).cl());
+    }
+    // Memory destinations, by 1, immediate and CL.
+    for (n, cl) in [
+        (native!(0xd0, 0x26), false),
+        (native!(0xd1, 0x26), false),
+        (native!(0x66, 0xd1, 0x2e), false),
+        (native!(0x48, 0xd1, 0x3e), false),
+        (native!(0xc0, 0x26, 0x03), false),
+        (native!(0xc1, 0x2e, 0x05), false),
+        (native!(0x48, 0xc1, 0x26, 0x3f), false),
+        (native!(0x66, 0xc1, 0x3e, 0x11), false),
+        (native!(0xd2, 0x26), true),
+        (native!(0xd3, 0x2e), true),
+        (native!(0x48, 0xd3, 0x26), true),
+        (native!(0x66, 0xd3, 0x3e), true),
+        (native!(0xd3, 0x3e), true),
+    ] {
+        let k = case(n, sh1, shn, Fault::None, true);
+        v.push(if cl { k.cl() } else { k });
+    }
+    // Immediate counts at or above the operand width (masked to 5 bits).
+    for n in [
+        sh_one!([0xc0, 0xe0], 9),
+        sh_one!([0xc0, 0xe8], 31),
+        sh_one!([0xc0, 0xf8], 12),
+        sh_one!([0x66, 0xc1, 0xe0], 17),
+        sh_one!([0x66, 0xc1, 0xf8], 31),
+        sh_one!([0xc1, 0xe0], 33),
+        sh_one!([0x48, 0xc1, 0xe8], 65),
+    ] {
+        v.push(case(n, sh1, shn, Fault::None, false));
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
+fn high_byte_registers_match_native() {
+    let sf = CF | PF | AF | ZF | SF | OF;
+    let mut v = Vec::new();
+    for n in [
+        native!(0x88, 0xcc),
+        native!(0x88, 0xe1),
+        native!(0x88, 0xf2),
+        native!(0x88, 0xc6),
+        native!(0x88, 0xd5),
+        native!(0xb4, 0x80),
+        native!(0xb5, 0x7f),
+        native!(0x8a, 0xe1),
+        native!(0x0f, 0xb6, 0xc4),
+        native!(0x0f, 0xbe, 0xc4),
+        native!(0x0f, 0xb6, 0xd6),
+    ] {
+        v.push(case(n, sf, sf, Fault::None, false));
+    }
+    for n in [
+        native!(0x00, 0xcc),
+        native!(0x00, 0xe1),
+        native!(0x28, 0xd4),
+        native!(0x38, 0xcc),
+        native!(0x80, 0xc4, 0x90),
+        native!(0x80, 0xec, 0x01),
+        native!(0x80, 0xfc, 0x7f),
+    ] {
+        v.push(case(n, sf, sf, Fault::None, false));
+    }
+    let logical = CF | PF | ZF | SF | OF;
+    for n in [
+        native!(0x30, 0xe4),
+        native!(0x84, 0xcc),
+        native!(0x20, 0xf2),
+        native!(0x08, 0xe9),
+    ] {
+        v.push(case(n, logical, logical, Fault::None, false));
+    }
+    for c in &v {
+        check(c);
+    }
+}
+
+#[test]
+fn gs_segment_base_matches_native() {
+    // On Windows x64 GS addresses the TEB: gs:[0x30] is NT_TIB.Self and gs:[0x60] the PEB.
+    let c = |n: (Vec<u8>, Native), rsi: Option<u64>| {
+        check(&case(n, ALL, ALL, Fault::None, false).gs(rsi))
+    };
+    c(
+        native!(0x65, 0x48, 0x8b, 0x04, 0x25, 0x30, 0x00, 0x00, 0x00),
+        None,
+    );
+    c(
+        native!(0x65, 0x48, 0x8b, 0x04, 0x25, 0x60, 0x00, 0x00, 0x00),
+        None,
+    );
+    c(
+        native!(0x65, 0x8b, 0x04, 0x25, 0x40, 0x00, 0x00, 0x00),
+        None,
+    );
+    c(native!(0x65, 0x48, 0x8b, 0x06), Some(0x30));
+    c(native!(0x65, 0x48, 0x8b, 0x46, 0x30), Some(0x0));
+    c(native!(0x65, 0x8b, 0x46, 0x08), Some(0x38));
+    c(native!(0x65, 0x48, 0x8d, 0x06), Some(0x30));
+}
+
+#[test]
+fn fs_segment_base_lifts_with_model_base() {
+    let insn = decode_one(&[0x64, 0x48, 0x8b, 0x06], 0x1000).unwrap();
+    assert_eq!(insn.operands, "rax, fs:[rsi]");
+    let ops = lift_instruction(&insn);
+    assert!(ops.iter().all(|o| o.opcode != OpCode::Unimplemented));
+    let mut m = Machine::default();
+    m.gpr[seg_off::FS as usize] = 0x5000;
+    m.gpr[6] = 0x10;
+    for i in 0..8u64 {
+        m.mem.insert(0x5010 + i, 0xa0 + i as u8);
+    }
+    m.run(&ops).unwrap();
+    assert_eq!(m.gpr[0], 0xa7a6_a5a4_a3a2_a1a0);
+    let gs = decode_one(&[0x65, 0x48, 0x8b, 0x06], 0x1000).unwrap();
+    assert_eq!(gs.operands, "rax, gs:[rsi]");
+    assert_ne!(
+        lift_instruction(&insn)
+            .iter()
+            .filter(|o| o.opcode == OpCode::IntAdd)
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn addr32_memory_operands_match_native() {
+    let low = || -> Vec<Case> {
+        [
+            (native!(0x67, 0x8b, 0x06), true),
+            (native!(0x67, 0x48, 0x8b, 0x06), true),
+            (native!(0x67, 0x89, 0x06), true),
+            (native!(0x67, 0x48, 0x89, 0x06), true),
+            (native!(0x67, 0x01, 0x06), true),
+            (native!(0x67, 0x8b, 0x46, 0x04), true),
+            (native!(0x67, 0x66, 0x8b, 0x06), true),
+            (native!(0x67, 0x8a, 0x06), true),
+            (native!(0x67, 0x8d, 0x44, 0x8e, 0x10), false),
+            (native!(0x67, 0x48, 0x8d, 0x44, 0x8e, 0x10), false),
+            (native!(0x67, 0x8d, 0x04, 0x8e), false),
+        ]
+        .into_iter()
+        .map(|(n, mem)| case(n, ALL, ALL, Fault::None, mem).low())
+        .collect()
+    };
+    for c in low() {
+        check(&c);
+    }
+}
+
+fn string_case(
+    name: &str,
+    (bytes, native): (Vec<u8>, StrNative),
+    width: usize,
+    base: (*mut u8, *mut u8),
+    addr32: bool,
+) {
+    let insn = decode_one(&bytes, ENTRY).unwrap_or_else(|e| panic!("decode {name}: {e:?}"));
+    assert_eq!(insn.length as usize, bytes.len(), "{name} length");
+    let ops = lift_instruction(&insn);
+    assert!(
+        ops.iter().all(|o| o.opcode != OpCode::Unimplemented),
+        "{name}: {} {} lifted with Unimplemented",
+        insn.mnemonic,
+        insn.operands
+    );
+    let (sb, db) = base;
+    let mut runs = 0;
+    for backward in [false, true] {
+        for count in [0u64, 1, 3, 5] {
+            for variant in 0..3 {
+                for fl_in in [0x202u64, 0x202 | ALL, 0x202 | CF | ZF] {
+                    unsafe {
+                        for i in 0..192usize {
+                            sb.add(i).write((i as u8).wrapping_mul(7).wrapping_add(3));
+                            let same = (i as u8).wrapping_mul(7).wrapping_add(3);
+                            let v = match variant {
+                                0 => same,
+                                1 if i == 64 + 2 * width || i + 2 * width == 64 => same ^ 0x40,
+                                1 => same,
+                                _ => same.wrapping_add(1),
+                            };
+                            db.add(i).write(v);
+                        }
+                    }
+                    let start = 64usize;
+                    let dir = if backward { -1i64 } else { 1 };
+                    let rsi = (sb as u64).wrapping_add(start as u64);
+                    let rdi = (db as u64).wrapping_add(start as u64);
+                    let acc_at = |idx: i64| -> u64 {
+                        let p = (db as u64 + start as u64)
+                            .wrapping_add((dir * idx * width as i64) as u64);
+                        let mut v = 0u64;
+                        for k in 0..width {
+                            v |=
+                                (unsafe { ((p + k as u64) as *const u8).read() } as u64) << (8 * k);
+                        }
+                        v
+                    };
+                    for rax in [0x1122_3344_5566_7788u64, acc_at(2), acc_at(0)] {
+                        let (rsi_in, rdi_in, rcx_in) = if addr32 {
+                            (
+                                rsi | 0x5555_0000_0000,
+                                rdi | 0x6666_0000_0000,
+                                count | 0x7777_0000_0000,
+                            )
+                        } else {
+                            (rsi, rdi, count)
+                        };
+                        let fl = fl_in | if backward { DF } else { 0 };
+                        let mut m = Machine::default();
+                        m.gpr[0] = rax;
+                        m.gpr[1] = rcx_in;
+                        m.gpr[6] = rsi_in;
+                        m.gpr[7] = rdi_in;
+                        for i in 0..192u64 {
+                            m.mem
+                                .insert(sb as u64 + i, unsafe { sb.add(i as usize).read() });
+                            m.mem
+                                .insert(db as u64 + i, unsafe { db.add(i as usize).read() });
+                        }
+                        m.flags.insert(flag_off::DF, backward as u8);
+                        for (off, bit) in [
+                            (flag_off::CF, CF),
+                            (flag_off::PF, PF),
+                            (flag_off::AF, AF),
+                            (flag_off::ZF, ZF),
+                            (flag_off::SF, SF),
+                            (flag_off::OF, OF),
+                        ] {
+                            m.flags.insert(off, u8::from(fl & bit != 0));
+                        }
+                        m.run(&ops).unwrap_or_else(|e| panic!("{name}: {e}"));
+                        let (ra, rc, rs, rd, fo) =
+                            unsafe { native(rax, rcx_in, rsi_in, rdi_in, fl) };
+                        let ctx = format!(
+                            "{name} back={backward} cnt={count} var={variant} rax={rax:#x} fl={fl:#x}"
+                        );
+                        assert_eq!(m.gpr[0], ra, "rax {ctx}");
+                        assert_eq!(m.gpr[1], rc, "rcx {ctx}");
+                        assert_eq!(m.gpr[6], rs, "rsi {ctx}");
+                        assert_eq!(m.gpr[7], rd, "rdi {ctx}");
+                        assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
+                        for i in 0..192u64 {
+                            assert_eq!(
+                                m.mem[&(sb as u64 + i)],
+                                unsafe { sb.add(i as usize).read() },
+                                "src byte {i} {ctx}"
+                            );
+                            assert_eq!(
+                                m.mem[&(db as u64 + i)],
+                                unsafe { db.add(i as usize).read() },
+                                "dst byte {i} {ctx}"
+                            );
+                        }
+                        runs += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert!(runs > 0);
+}
+
+fn string_forms() -> Vec<(&'static str, (Vec<u8>, StrNative), usize)> {
+    vec![
+        ("movsb", native_str!(0xa4), 1),
+        ("movsw", native_str!(0x66, 0xa5), 2),
+        ("movsd", native_str!(0xa5), 4),
+        ("movsq", native_str!(0x48, 0xa5), 8),
+        ("rep movsb", native_str!(0xf3, 0xa4), 1),
+        ("rep movsw", native_str!(0xf3, 0x66, 0xa5), 2),
+        ("rep movsd", native_str!(0xf3, 0xa5), 4),
+        ("rep movsq", native_str!(0xf3, 0x48, 0xa5), 8),
+        ("stosb", native_str!(0xaa), 1),
+        ("stosd", native_str!(0xab), 4),
+        ("rep stosb", native_str!(0xf3, 0xaa), 1),
+        ("rep stosw", native_str!(0xf3, 0x66, 0xab), 2),
+        ("rep stosd", native_str!(0xf3, 0xab), 4),
+        ("rep stosq", native_str!(0xf3, 0x48, 0xab), 8),
+        ("lodsb", native_str!(0xac), 1),
+        ("lodsw", native_str!(0x66, 0xad), 2),
+        ("lodsd", native_str!(0xad), 4),
+        ("lodsq", native_str!(0x48, 0xad), 8),
+        ("rep lodsd", native_str!(0xf3, 0xad), 4),
+        ("cmpsb", native_str!(0xa6), 1),
+        ("cmpsd", native_str!(0xa7), 4),
+        ("cmpsq", native_str!(0x48, 0xa7), 8),
+        ("repe cmpsb", native_str!(0xf3, 0xa6), 1),
+        ("repe cmpsw", native_str!(0xf3, 0x66, 0xa7), 2),
+        ("repe cmpsd", native_str!(0xf3, 0xa7), 4),
+        ("repe cmpsq", native_str!(0xf3, 0x48, 0xa7), 8),
+        ("repne cmpsb", native_str!(0xf2, 0xa6), 1),
+        ("repne cmpsq", native_str!(0xf2, 0x48, 0xa7), 8),
+        ("scasb", native_str!(0xae), 1),
+        ("scasd", native_str!(0xaf), 4),
+        ("scasq", native_str!(0x48, 0xaf), 8),
+        ("repe scasb", native_str!(0xf3, 0xae), 1),
+        ("repe scasw", native_str!(0xf3, 0x66, 0xaf), 2),
+        ("repe scasd", native_str!(0xf3, 0xaf), 4),
+        ("repne scasb", native_str!(0xf2, 0xae), 1),
+        ("repne scasd", native_str!(0xf2, 0xaf), 4),
+        ("repne scasq", native_str!(0xf2, 0x48, 0xaf), 8),
+    ]
+}
+
+#[test]
+fn string_instructions_match_native_with_direction_flag() {
+    let mut a = vec![0u8; 192];
+    let mut b = vec![0u8; 192];
+    for (name, f, w) in string_forms() {
+        string_case(name, f, w, (a.as_mut_ptr(), b.as_mut_ptr()), false);
+    }
+}
+
+#[test]
+fn string_instructions_with_addr32_match_native() {
+    let base = low_region();
+    let (sb, db) = unsafe { (base.add(0x1000), base.add(0x2000)) };
+    for (name, f, w) in [
+        ("addr32 rep movsd", native_str!(0xf3, 0x67, 0xa5), 4),
+        ("addr32 rep movsb", native_str!(0x67, 0xf3, 0xa4), 1),
+        ("addr32 rep stosq", native_str!(0xf3, 0x67, 0x48, 0xab), 8),
+        ("addr32 lodsw", native_str!(0x67, 0x66, 0xad), 2),
+        ("addr32 repe cmpsb", native_str!(0xf3, 0x67, 0xa6), 1),
+        ("addr32 repne scasd", native_str!(0xf2, 0x67, 0xaf), 4),
+    ] {
+        string_case(name, f, w, (sb, db), true);
     }
 }
