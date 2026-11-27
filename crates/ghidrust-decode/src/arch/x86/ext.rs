@@ -425,11 +425,11 @@ fn exec_table(cur: &mut Cur<'_>, p: Pfx, op: u8) -> Result<Option<(String, Strin
     let m3 = modrm >> 6 == 3;
     let row = cands.iter().find(|r| {
         r.modes & p.mode != 0
-            && r.w.map_or(true, |w| w == p.w)
-            && (p.mode != EVX || r.evw.map_or(true, |w| w == p.w))
-            && r.m3.map_or(true, |m| m == m3)
-            && (r.ops.is_empty() || r.grp.map_or(true, |g| g == (modrm >> 3) & 7))
-            && r.l.map_or(true, |l| l == p.l)
+            && r.w.is_none_or(|w| w == p.w)
+            && (p.mode != EVX || r.evw.is_none_or(|w| w == p.w))
+            && r.m3.is_none_or(|m| m == m3)
+            && (r.ops.is_empty() || r.grp.is_none_or(|g| g == (modrm >> 3) & 7))
+            && r.l.is_none_or(|l| l == p.l)
     });
     let Some(row) = row else {
         return Ok(None);
@@ -443,7 +443,7 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
     let mut toks: Vec<&str> = row.ops.split_whitespace().collect();
     let has_h = toks
         .iter()
-        .any(|t| t.starts_with('H') || t.starts_with('J'));
+        .any(|t| t.starts_with('H') || t.starts_with('J') || t.starts_with('B'));
     if p.mode == LEG {
         toks.retain(|t| !t.starts_with('H') && !t.starts_with('J'));
     }
@@ -651,16 +651,7 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
                 out.push(gpr(reg_idx & 15, by));
             }
             b'B' => {
-                let by = match sc {
-                    b'r' => {
-                        if p.w {
-                            8
-                        } else {
-                            4
-                        }
-                    }
-                    _ => 4,
-                };
+                let by = if sc == b'r' && p.w { 8 } else { 4 };
                 out.push(gpr(p.vvvv, by));
             }
             b'E' | b'R' => {
@@ -836,7 +827,6 @@ mod tests {
         let dec = X86Decoder::open(Mode::MODE_64).unwrap();
         let opts = EngineOptions::default();
         let (mut ok, mut bad_len, mut bad_txt, mut err) = (0u32, 0u32, 0u32, 0u32);
-        let mut shown = 0;
         let mut report = String::new();
         for line in include_str!("../../../tests/fixtures/x86_ext_corpus.tsv").lines() {
             let f: Vec<&str> = line.split('\t').collect();
@@ -847,7 +837,6 @@ mod tests {
                 Err(e) => {
                     err += 1;
                     if true {
-                        shown += 1;
                         report.push_str(&format!(
                             "ERR	{}	{}	{e}
 ",
@@ -859,17 +848,15 @@ mod tests {
                     if i.length as usize != bytes.len() {
                         bad_len += 1;
                         if true {
-                            shown += 1;
                             report.push_str(&format!(
                                 "LEN	{}	{}	{} {} len {}
 ",
                                 f[0], f[3], i.mnemonic, i.operands, i.length
                             ));
                         }
-                    } else if i.mnemonic != f[1] || norm(&i.operands) != norm(&f[2]) {
+                    } else if i.mnemonic != f[1] || norm(&i.operands) != norm(f[2]) {
                         bad_txt += 1;
                         if true {
-                            shown += 1;
                             report.push_str(&format!(
                                 "TXT	{}	{}	{} {}	{} {}
 ",

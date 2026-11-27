@@ -17,6 +17,8 @@
 //!   [`OpCode::Load`] / [`OpCode::Store`].
 //! * Constants use [`AddrSpace::Constant`] with the operand-appropriate size.
 
+mod vector;
+
 use ghidrust_decode::Instruction;
 use ghidrust_ir::{AddrSpace, IrSequence, OpCode, PcodeOp, Varnode};
 
@@ -661,6 +663,10 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
     let addr = insn.address;
     let len = insn.length;
 
+    if let Some(ops) = vector::try_lift(ctx, insn) {
+        return ops;
+    }
+
     match mnem {
         "nop" | "endbr64" | "endbr32" => {
             return vec![PcodeOp::new(OpCode::Nop, None, vec![]).with_note(mnem)];
@@ -737,7 +743,8 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         }
         "xchg" => {
             if parts.len() >= 2 {
-                if let (Some((a, asz)), Some((b, bsz))) = (parse_reg(&parts[0]), parse_reg(&parts[1]))
+                if let (Some((a, asz)), Some((b, bsz))) =
+                    (parse_reg(&parts[0]), parse_reg(&parts[1]))
                 {
                     let sz = asz.min(bsz);
                     let va = a.as_varnode(sz);

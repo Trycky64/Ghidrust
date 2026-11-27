@@ -1,0 +1,38 @@
+62f16d49fecb	vpaddd zmm1{k1}, zmm2, zmm3
+62f16dc9fecb	vpaddd zmm1{k1}{z}, zmm2, zmm3
+62d1ed49d408	vpaddq zmm1{k1}, zmm2, [r8]
+62d16d58fe08	vpaddd zmm1, zmm2, dword [r8]{1to16}
+62d16d59fe4801	vpaddd zmm1{k1}, zmm2, dword [r8+4]{1to16}
+62d1edb9d408	vpaddq ymm1{k1}{z}, ymm2, qword [r8]{1to4}
+62a16d03fecb	vpaddd xmm17{k3}, xmm18, xmm19
+62f16d49f8cb	vpsubb zmm1{k1}, zmm2, zmm3
+62f16dc9f9cb	vpsubw zmm1{k1}{z}, zmm2, zmm3
+62f16d49dbcb	vpandd zmm1{k1}, zmm2, zmm3
+62f1edcaefcb	vpxorq zmm1{k2}{z}, zmm2, zmm3
+62f16d48ebcb	vpord zmm1, zmm2, zmm3
+62f1ed49dfcb	vpandnq zmm1{k1}, zmm2, zmm3
+62f16d4876cb	vpcmpeqd k1, zmm2, zmm3
+62f16d4874d3	vpcmpeqb k2, zmm2, zmm3
+62f2ed4b29cb	vpcmpeqq k1{k3}, zmm2, zmm3
+62f16d4866e3	vpcmpgtd k4, zmm2, zmm3
+62f16d2865eb	vpcmpgtw k5, ymm2, ymm3
+62f17fc96fca	vmovdqu8 zmm1{k1}{z}, zmm2
+62f17f496fca	vmovdqu8 zmm1{k1}, zmm2
+62d17e496f08	vmovdqu32 zmm1{k1}, [r8]
+62d1fe497f10	vmovdqu64 [r8]{k1}, zmm2
+62f17d486fca	vmovdqa32 zmm1, zmm2
+62f1754972f205	vpslld zmm1{k1}, zmm2, 5
+62f175c972e203	vpsrad zmm1{k1}{z}, zmm2, 3
+62f1f54873f241	vpsllq zmm1, zmm2, 65
+62f27d4958ca	vpbroadcastd zmm1{k1}, xmm2
+62d2fd485908	vpbroadcastq zmm1, [r8]
+62f27dc978ca	vpbroadcastb zmm1{k1}{z}, xmm2
+62f16c4958cb	vaddps zmm1{k1}, zmm2, zmm3
+62f1edc959cb	vmulpd zmm1{k1}{z}, zmm2, zmm3
+62d16c585c08	vsubps zmm1, zmm2, dword [r8]{1to16}
+62f3fd4800ca1b	vpermq zmm1, zmm2, 0x1b
+62f17d4970ca4e	vpshufd zmm1{k1}, zmm2, 0x4e
+62f16d4962cb	vpunpckldq zmm1{k1}, zmm2, zmm3
+62f16c1858cb	vaddps zmm1, zmm2, zmm3, {rn-sae}
+62f36d4825cb96	vpternlogd zmm1, zmm2, zmm3, 0x96
+62f27d4831ca	vpmovzxbd zmm1, xmm2

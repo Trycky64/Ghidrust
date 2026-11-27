@@ -189,6 +189,16 @@ pub enum OpCode {
     Cast,
     /// ISA op not yet lifted — mnemonic preserved in [`PcodeOp::note`].
     Unimplemented,
+    /// IEEE-754 `out = in0 + in1` (size 4 or 8).
+    FloatAdd,
+    /// IEEE-754 `out = in0 - in1`.
+    FloatSub,
+    /// IEEE-754 `out = in0 * in1`.
+    FloatMult,
+    /// IEEE-754 `out = in0 / in1`.
+    FloatDiv,
+    /// IEEE-754 `out = sqrt(in0)`.
+    FloatSqrt,
 }
 
 /// One IR operation.
