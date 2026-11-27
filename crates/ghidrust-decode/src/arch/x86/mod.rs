@@ -1,7 +1,10 @@
 //! Hand-rolled x86 decoder package (16/32/64).
 
+mod ext;
+mod ext_tab;
 mod legacy;
 pub mod syntax;
+mod x87;
 
 use crate::arch::ArchDecode;
 use crate::error::{Error, Result};
@@ -30,7 +33,14 @@ impl ArchDecode for X86Decoder {
     }
 
     fn decode_one(&self, bytes: &[u8], address: u64, opts: &EngineOptions) -> Result<Instruction> {
-        let mut insn = legacy::decode_one(bytes, address)?;
+        let mut insn = match ext::decode_primary(bytes, address) {
+            Some(r) => r?,
+            None => match ext::decode_secondary(bytes, address) {
+                Some(r) => r?,
+                None => legacy::decode_one(bytes, address)?,
+            },
+        };
+
         // Mode width: rewrite GP names for 16/32-bit engines .
         if self.mode.intersects(Mode::MODE_16) {
             insn.operands = rewrite_width(&insn.operands, Width::W16);

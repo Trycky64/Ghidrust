@@ -1,0 +1,716 @@
+62f16c1858cb	vaddps zmm1, zmm2, zmm3, {rn-sae}
+62f1549958e6	vaddps zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f16c1a58cb	vaddps zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f16c3858cb	vaddps zmm1, zmm2, zmm3, {rd-sae}
+62f154b958e6	vaddps zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f16c3a58cb	vaddps zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f16c5858cb	vaddps zmm1, zmm2, zmm3, {ru-sae}
+62f154d958e6	vaddps zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f16c5a58cb	vaddps zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f16c7858cb	vaddps zmm1, zmm2, zmm3, {rz-sae}
+62f154f958e6	vaddps zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f16c7a58cb	vaddps zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f1ed1858cb	vaddpd zmm1, zmm2, zmm3, {rn-sae}
+62f1d59958e6	vaddpd zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f1ed1a58cb	vaddpd zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f1ed3858cb	vaddpd zmm1, zmm2, zmm3, {rd-sae}
+62f1d5b958e6	vaddpd zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f1ed3a58cb	vaddpd zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f1ed5858cb	vaddpd zmm1, zmm2, zmm3, {ru-sae}
+62f1d5d958e6	vaddpd zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f1ed5a58cb	vaddpd zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f1ed7858cb	vaddpd zmm1, zmm2, zmm3, {rz-sae}
+62f1d5f958e6	vaddpd zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f1ed7a58cb	vaddpd zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f16c185ccb	vsubps zmm1, zmm2, zmm3, {rn-sae}
+62f154995ce6	vsubps zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f16c1a5ccb	vsubps zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f16c385ccb	vsubps zmm1, zmm2, zmm3, {rd-sae}
+62f154b95ce6	vsubps zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f16c3a5ccb	vsubps zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f16c585ccb	vsubps zmm1, zmm2, zmm3, {ru-sae}
+62f154d95ce6	vsubps zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f16c5a5ccb	vsubps zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f16c785ccb	vsubps zmm1, zmm2, zmm3, {rz-sae}
+62f154f95ce6	vsubps zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f16c7a5ccb	vsubps zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f1ed185ccb	vsubpd zmm1, zmm2, zmm3, {rn-sae}
+62f1d5995ce6	vsubpd zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f1ed1a5ccb	vsubpd zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f1ed385ccb	vsubpd zmm1, zmm2, zmm3, {rd-sae}
+62f1d5b95ce6	vsubpd zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f1ed3a5ccb	vsubpd zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f1ed585ccb	vsubpd zmm1, zmm2, zmm3, {ru-sae}
+62f1d5d95ce6	vsubpd zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f1ed5a5ccb	vsubpd zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f1ed785ccb	vsubpd zmm1, zmm2, zmm3, {rz-sae}
+62f1d5f95ce6	vsubpd zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f1ed7a5ccb	vsubpd zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f16c1859cb	vmulps zmm1, zmm2, zmm3, {rn-sae}
+62f1549959e6	vmulps zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f16c1a59cb	vmulps zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f16c3859cb	vmulps zmm1, zmm2, zmm3, {rd-sae}
+62f154b959e6	vmulps zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f16c3a59cb	vmulps zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f16c5859cb	vmulps zmm1, zmm2, zmm3, {ru-sae}
+62f154d959e6	vmulps zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f16c5a59cb	vmulps zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f16c7859cb	vmulps zmm1, zmm2, zmm3, {rz-sae}
+62f154f959e6	vmulps zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f16c7a59cb	vmulps zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f1ed1859cb	vmulpd zmm1, zmm2, zmm3, {rn-sae}
+62f1d59959e6	vmulpd zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f1ed1a59cb	vmulpd zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f1ed3859cb	vmulpd zmm1, zmm2, zmm3, {rd-sae}
+62f1d5b959e6	vmulpd zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f1ed3a59cb	vmulpd zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f1ed5859cb	vmulpd zmm1, zmm2, zmm3, {ru-sae}
+62f1d5d959e6	vmulpd zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f1ed5a59cb	vmulpd zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f1ed7859cb	vmulpd zmm1, zmm2, zmm3, {rz-sae}
+62f1d5f959e6	vmulpd zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f1ed7a59cb	vmulpd zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f16c185ecb	vdivps zmm1, zmm2, zmm3, {rn-sae}
+62f154995ee6	vdivps zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f16c1a5ecb	vdivps zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f16c385ecb	vdivps zmm1, zmm2, zmm3, {rd-sae}
+62f154b95ee6	vdivps zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f16c3a5ecb	vdivps zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f16c585ecb	vdivps zmm1, zmm2, zmm3, {ru-sae}
+62f154d95ee6	vdivps zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f16c5a5ecb	vdivps zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f16c785ecb	vdivps zmm1, zmm2, zmm3, {rz-sae}
+62f154f95ee6	vdivps zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f16c7a5ecb	vdivps zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f1ed185ecb	vdivpd zmm1, zmm2, zmm3, {rn-sae}
+62f1d5995ee6	vdivpd zmm4{k1}{z}, zmm5, zmm6, {rn-sae}
+62f1ed1a5ecb	vdivpd zmm1{k2}, zmm2, zmm3, {rn-sae}
+62f1ed385ecb	vdivpd zmm1, zmm2, zmm3, {rd-sae}
+62f1d5b95ee6	vdivpd zmm4{k1}{z}, zmm5, zmm6, {rd-sae}
+62f1ed3a5ecb	vdivpd zmm1{k2}, zmm2, zmm3, {rd-sae}
+62f1ed585ecb	vdivpd zmm1, zmm2, zmm3, {ru-sae}
+62f1d5d95ee6	vdivpd zmm4{k1}{z}, zmm5, zmm6, {ru-sae}
+62f1ed5a5ecb	vdivpd zmm1{k2}, zmm2, zmm3, {ru-sae}
+62f1ed785ecb	vdivpd zmm1, zmm2, zmm3, {rz-sae}
+62f1d5f95ee6	vdivpd zmm4{k1}{z}, zmm5, zmm6, {rz-sae}
+62f1ed7a5ecb	vdivpd zmm1{k2}, zmm2, zmm3, {rz-sae}
+62f16e1858cb	vaddss xmm1, xmm2, xmm3, {rn-sae}
+62f16e3858cb	vaddss xmm1, xmm2, xmm3, {rd-sae}
+62f16e5858cb	vaddss xmm1, xmm2, xmm3, {ru-sae}
+62f16e7858cb	vaddss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef1858cb	vaddsd xmm1, xmm2, xmm3, {rn-sae}
+62f1ef3858cb	vaddsd xmm1, xmm2, xmm3, {rd-sae}
+62f1ef5858cb	vaddsd xmm1, xmm2, xmm3, {ru-sae}
+62f1ef7858cb	vaddsd xmm1, xmm2, xmm3, {rz-sae}
+62f16e185ccb	vsubss xmm1, xmm2, xmm3, {rn-sae}
+62f16e385ccb	vsubss xmm1, xmm2, xmm3, {rd-sae}
+62f16e585ccb	vsubss xmm1, xmm2, xmm3, {ru-sae}
+62f16e785ccb	vsubss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef185ccb	vsubsd xmm1, xmm2, xmm3, {rn-sae}
+62f1ef385ccb	vsubsd xmm1, xmm2, xmm3, {rd-sae}
+62f1ef585ccb	vsubsd xmm1, xmm2, xmm3, {ru-sae}
+62f1ef785ccb	vsubsd xmm1, xmm2, xmm3, {rz-sae}
+62f16e1859cb	vmulss xmm1, xmm2, xmm3, {rn-sae}
+62f16e3859cb	vmulss xmm1, xmm2, xmm3, {rd-sae}
+62f16e5859cb	vmulss xmm1, xmm2, xmm3, {ru-sae}
+62f16e7859cb	vmulss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef1859cb	vmulsd xmm1, xmm2, xmm3, {rn-sae}
+62f1ef3859cb	vmulsd xmm1, xmm2, xmm3, {rd-sae}
+62f1ef5859cb	vmulsd xmm1, xmm2, xmm3, {ru-sae}
+62f1ef7859cb	vmulsd xmm1, xmm2, xmm3, {rz-sae}
+62f16e185ecb	vdivss xmm1, xmm2, xmm3, {rn-sae}
+62f16e385ecb	vdivss xmm1, xmm2, xmm3, {rd-sae}
+62f16e585ecb	vdivss xmm1, xmm2, xmm3, {ru-sae}
+62f16e785ecb	vdivss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef185ecb	vdivsd xmm1, xmm2, xmm3, {rn-sae}
+62f1ef385ecb	vdivsd xmm1, xmm2, xmm3, {rd-sae}
+62f1ef585ecb	vdivsd xmm1, xmm2, xmm3, {ru-sae}
+62f1ef785ecb	vdivsd xmm1, xmm2, xmm3, {rz-sae}
+62f16e1851cb	vsqrtss xmm1, xmm2, xmm3, {rn-sae}
+62f16e3851cb	vsqrtss xmm1, xmm2, xmm3, {rd-sae}
+62f16e5851cb	vsqrtss xmm1, xmm2, xmm3, {ru-sae}
+62f16e7851cb	vsqrtss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef1851cb	vsqrtsd xmm1, xmm2, xmm3, {rn-sae}
+62f1ef3851cb	vsqrtsd xmm1, xmm2, xmm3, {rd-sae}
+62f1ef5851cb	vsqrtsd xmm1, xmm2, xmm3, {ru-sae}
+62f1ef7851cb	vsqrtsd xmm1, xmm2, xmm3, {rz-sae}
+62f17c1851ca	vsqrtps zmm1, zmm2, {rn-sae}
+62f17c9951ca	vsqrtps zmm1{k1}{z}, zmm2, {rn-sae}
+62f17c3851ca	vsqrtps zmm1, zmm2, {rd-sae}
+62f17cb951ca	vsqrtps zmm1{k1}{z}, zmm2, {rd-sae}
+62f17c5851ca	vsqrtps zmm1, zmm2, {ru-sae}
+62f17cd951ca	vsqrtps zmm1{k1}{z}, zmm2, {ru-sae}
+62f17c7851ca	vsqrtps zmm1, zmm2, {rz-sae}
+62f17cf951ca	vsqrtps zmm1{k1}{z}, zmm2, {rz-sae}
+62f1fd1851ca	vsqrtpd zmm1, zmm2, {rn-sae}
+62f1fd9951ca	vsqrtpd zmm1{k1}{z}, zmm2, {rn-sae}
+62f1fd3851ca	vsqrtpd zmm1, zmm2, {rd-sae}
+62f1fdb951ca	vsqrtpd zmm1{k1}{z}, zmm2, {rd-sae}
+62f1fd5851ca	vsqrtpd zmm1, zmm2, {ru-sae}
+62f1fdd951ca	vsqrtpd zmm1{k1}{z}, zmm2, {ru-sae}
+62f1fd7851ca	vsqrtpd zmm1, zmm2, {rz-sae}
+62f1fdf951ca	vsqrtpd zmm1{k1}{z}, zmm2, {rz-sae}
+62f36d4825cb96	vpternlogd zmm1, zmm2, zmm3, 150
+62f36d4925cb96	vpternlogd zmm1{k1}, zmm2, zmm3, 150
+62f36dc925cb96	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 150
+62d36d4a25881000000096	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 150
+62d36dda250896	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 150
+62f36d2825cb96	vpternlogd ymm1, ymm2, ymm3, 150
+62f36d2925cb96	vpternlogd ymm1{k1}, ymm2, ymm3, 150
+62f36da925cb96	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 150
+62d36d2a25881000000096	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 150
+62d36dba250896	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 150
+62f36d0825cb96	vpternlogd xmm1, xmm2, xmm3, 150
+62f36d0925cb96	vpternlogd xmm1{k1}, xmm2, xmm3, 150
+62f36d8925cb96	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 150
+62d36d0a25480196	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 150
+62d36d9a250896	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 150
+62f36d4825cbe8	vpternlogd zmm1, zmm2, zmm3, 232
+62f36d4925cbe8	vpternlogd zmm1{k1}, zmm2, zmm3, 232
+62f36dc925cbe8	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 232
+62d36d4a258810000000e8	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 232
+62d36dda2508e8	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 232
+62f36d2825cbe8	vpternlogd ymm1, ymm2, ymm3, 232
+62f36d2925cbe8	vpternlogd ymm1{k1}, ymm2, ymm3, 232
+62f36da925cbe8	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 232
+62d36d2a258810000000e8	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 232
+62d36dba2508e8	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 232
+62f36d0825cbe8	vpternlogd xmm1, xmm2, xmm3, 232
+62f36d0925cbe8	vpternlogd xmm1{k1}, xmm2, xmm3, 232
+62f36d8925cbe8	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 232
+62d36d0a254801e8	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 232
+62d36d9a2508e8	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 232
+62f36d4825cbca	vpternlogd zmm1, zmm2, zmm3, 202
+62f36d4925cbca	vpternlogd zmm1{k1}, zmm2, zmm3, 202
+62f36dc925cbca	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 202
+62d36d4a258810000000ca	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 202
+62d36dda2508ca	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 202
+62f36d2825cbca	vpternlogd ymm1, ymm2, ymm3, 202
+62f36d2925cbca	vpternlogd ymm1{k1}, ymm2, ymm3, 202
+62f36da925cbca	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 202
+62d36d2a258810000000ca	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 202
+62d36dba2508ca	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 202
+62f36d0825cbca	vpternlogd xmm1, xmm2, xmm3, 202
+62f36d0925cbca	vpternlogd xmm1{k1}, xmm2, xmm3, 202
+62f36d8925cbca	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 202
+62d36d0a254801ca	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 202
+62d36d9a2508ca	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 202
+62f36d4825cb80	vpternlogd zmm1, zmm2, zmm3, 128
+62f36d4925cb80	vpternlogd zmm1{k1}, zmm2, zmm3, 128
+62f36dc925cb80	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 128
+62d36d4a25881000000080	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 128
+62d36dda250880	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 128
+62f36d2825cb80	vpternlogd ymm1, ymm2, ymm3, 128
+62f36d2925cb80	vpternlogd ymm1{k1}, ymm2, ymm3, 128
+62f36da925cb80	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 128
+62d36d2a25881000000080	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 128
+62d36dba250880	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 128
+62f36d0825cb80	vpternlogd xmm1, xmm2, xmm3, 128
+62f36d0925cb80	vpternlogd xmm1{k1}, xmm2, xmm3, 128
+62f36d8925cb80	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 128
+62d36d0a25480180	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 128
+62d36d9a250880	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 128
+62f36d4825cb01	vpternlogd zmm1, zmm2, zmm3, 1
+62f36d4925cb01	vpternlogd zmm1{k1}, zmm2, zmm3, 1
+62f36dc925cb01	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 1
+62d36d4a25881000000001	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 1
+62d36dda250801	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 1
+62f36d2825cb01	vpternlogd ymm1, ymm2, ymm3, 1
+62f36d2925cb01	vpternlogd ymm1{k1}, ymm2, ymm3, 1
+62f36da925cb01	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 1
+62d36d2a25881000000001	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 1
+62d36dba250801	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 1
+62f36d0825cb01	vpternlogd xmm1, xmm2, xmm3, 1
+62f36d0925cb01	vpternlogd xmm1{k1}, xmm2, xmm3, 1
+62f36d8925cb01	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 1
+62d36d0a25480101	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 1
+62d36d9a250801	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 1
+62f36d4825cbf0	vpternlogd zmm1, zmm2, zmm3, 240
+62f36d4925cbf0	vpternlogd zmm1{k1}, zmm2, zmm3, 240
+62f36dc925cbf0	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 240
+62d36d4a258810000000f0	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 240
+62d36dda2508f0	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 240
+62f36d2825cbf0	vpternlogd ymm1, ymm2, ymm3, 240
+62f36d2925cbf0	vpternlogd ymm1{k1}, ymm2, ymm3, 240
+62f36da925cbf0	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 240
+62d36d2a258810000000f0	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 240
+62d36dba2508f0	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 240
+62f36d0825cbf0	vpternlogd xmm1, xmm2, xmm3, 240
+62f36d0925cbf0	vpternlogd xmm1{k1}, xmm2, xmm3, 240
+62f36d8925cbf0	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 240
+62d36d0a254801f0	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 240
+62d36d9a2508f0	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 240
+62f36d4825cb3c	vpternlogd zmm1, zmm2, zmm3, 60
+62f36d4925cb3c	vpternlogd zmm1{k1}, zmm2, zmm3, 60
+62f36dc925cb3c	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 60
+62d36d4a2588100000003c	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 60
+62d36dda25083c	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 60
+62f36d2825cb3c	vpternlogd ymm1, ymm2, ymm3, 60
+62f36d2925cb3c	vpternlogd ymm1{k1}, ymm2, ymm3, 60
+62f36da925cb3c	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 60
+62d36d2a2588100000003c	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 60
+62d36dba25083c	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 60
+62f36d0825cb3c	vpternlogd xmm1, xmm2, xmm3, 60
+62f36d0925cb3c	vpternlogd xmm1{k1}, xmm2, xmm3, 60
+62f36d8925cb3c	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 60
+62d36d0a2548013c	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 60
+62d36d9a25083c	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 60
+62f36d4825cbaa	vpternlogd zmm1, zmm2, zmm3, 170
+62f36d4925cbaa	vpternlogd zmm1{k1}, zmm2, zmm3, 170
+62f36dc925cbaa	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 170
+62d36d4a258810000000aa	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 170
+62d36dda2508aa	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 170
+62f36d2825cbaa	vpternlogd ymm1, ymm2, ymm3, 170
+62f36d2925cbaa	vpternlogd ymm1{k1}, ymm2, ymm3, 170
+62f36da925cbaa	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 170
+62d36d2a258810000000aa	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 170
+62d36dba2508aa	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 170
+62f36d0825cbaa	vpternlogd xmm1, xmm2, xmm3, 170
+62f36d0925cbaa	vpternlogd xmm1{k1}, xmm2, xmm3, 170
+62f36d8925cbaa	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 170
+62d36d0a254801aa	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 170
+62d36d9a2508aa	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 170
+62f36d4825cb55	vpternlogd zmm1, zmm2, zmm3, 85
+62f36d4925cb55	vpternlogd zmm1{k1}, zmm2, zmm3, 85
+62f36dc925cb55	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 85
+62d36d4a25881000000055	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 85
+62d36dda250855	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 85
+62f36d2825cb55	vpternlogd ymm1, ymm2, ymm3, 85
+62f36d2925cb55	vpternlogd ymm1{k1}, ymm2, ymm3, 85
+62f36da925cb55	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 85
+62d36d2a25881000000055	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 85
+62d36dba250855	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 85
+62f36d0825cb55	vpternlogd xmm1, xmm2, xmm3, 85
+62f36d0925cb55	vpternlogd xmm1{k1}, xmm2, xmm3, 85
+62f36d8925cb55	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 85
+62d36d0a25480155	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 85
+62d36d9a250855	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 85
+62f36d4825cbff	vpternlogd zmm1, zmm2, zmm3, 255
+62f36d4925cbff	vpternlogd zmm1{k1}, zmm2, zmm3, 255
+62f36dc925cbff	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 255
+62d36d4a258810000000ff	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 255
+62d36dda2508ff	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 255
+62f36d2825cbff	vpternlogd ymm1, ymm2, ymm3, 255
+62f36d2925cbff	vpternlogd ymm1{k1}, ymm2, ymm3, 255
+62f36da925cbff	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 255
+62d36d2a258810000000ff	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 255
+62d36dba2508ff	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 255
+62f36d0825cbff	vpternlogd xmm1, xmm2, xmm3, 255
+62f36d0925cbff	vpternlogd xmm1{k1}, xmm2, xmm3, 255
+62f36d8925cbff	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 255
+62d36d0a254801ff	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 255
+62d36d9a2508ff	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 255
+62f36d4825cb00	vpternlogd zmm1, zmm2, zmm3, 0
+62f36d4925cb00	vpternlogd zmm1{k1}, zmm2, zmm3, 0
+62f36dc925cb00	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 0
+62d36d4a25881000000000	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 0
+62d36dda250800	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 0
+62f36d2825cb00	vpternlogd ymm1, ymm2, ymm3, 0
+62f36d2925cb00	vpternlogd ymm1{k1}, ymm2, ymm3, 0
+62f36da925cb00	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 0
+62d36d2a25881000000000	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 0
+62d36dba250800	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 0
+62f36d0825cb00	vpternlogd xmm1, xmm2, xmm3, 0
+62f36d0925cb00	vpternlogd xmm1{k1}, xmm2, xmm3, 0
+62f36d8925cb00	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 0
+62d36d0a25480100	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 0
+62d36d9a250800	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 0
+62f36d4825cb69	vpternlogd zmm1, zmm2, zmm3, 105
+62f36d4925cb69	vpternlogd zmm1{k1}, zmm2, zmm3, 105
+62f36dc925cb69	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 105
+62d36d4a25881000000069	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 105
+62d36dda250869	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 105
+62f36d2825cb69	vpternlogd ymm1, ymm2, ymm3, 105
+62f36d2925cb69	vpternlogd ymm1{k1}, ymm2, ymm3, 105
+62f36da925cb69	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 105
+62d36d2a25881000000069	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 105
+62d36dba250869	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 105
+62f36d0825cb69	vpternlogd xmm1, xmm2, xmm3, 105
+62f36d0925cb69	vpternlogd xmm1{k1}, xmm2, xmm3, 105
+62f36d8925cb69	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 105
+62d36d0a25480169	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 105
+62d36d9a250869	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 105
+62f36d4825cb1b	vpternlogd zmm1, zmm2, zmm3, 27
+62f36d4925cb1b	vpternlogd zmm1{k1}, zmm2, zmm3, 27
+62f36dc925cb1b	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 27
+62d36d4a2588100000001b	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 27
+62d36dda25081b	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 27
+62f36d2825cb1b	vpternlogd ymm1, ymm2, ymm3, 27
+62f36d2925cb1b	vpternlogd ymm1{k1}, ymm2, ymm3, 27
+62f36da925cb1b	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 27
+62d36d2a2588100000001b	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 27
+62d36dba25081b	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 27
+62f36d0825cb1b	vpternlogd xmm1, xmm2, xmm3, 27
+62f36d0925cb1b	vpternlogd xmm1{k1}, xmm2, xmm3, 27
+62f36d8925cb1b	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 27
+62d36d0a2548011b	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 27
+62d36d9a25081b	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 27
+62f36d4825cbd2	vpternlogd zmm1, zmm2, zmm3, 210
+62f36d4925cbd2	vpternlogd zmm1{k1}, zmm2, zmm3, 210
+62f36dc925cbd2	vpternlogd zmm1{k1}{z}, zmm2, zmm3, 210
+62d36d4a258810000000d2	vpternlogd zmm1{k2}, zmm2, [r8+0x10], 210
+62d36dda2508d2	vpternlogd zmm1{k2}{z}, zmm2, dword [r8]{1to16}, 210
+62f36d2825cbd2	vpternlogd ymm1, ymm2, ymm3, 210
+62f36d2925cbd2	vpternlogd ymm1{k1}, ymm2, ymm3, 210
+62f36da925cbd2	vpternlogd ymm1{k1}{z}, ymm2, ymm3, 210
+62d36d2a258810000000d2	vpternlogd ymm1{k2}, ymm2, [r8+0x10], 210
+62d36dba2508d2	vpternlogd ymm1{k2}{z}, ymm2, dword [r8]{1to8}, 210
+62f36d0825cbd2	vpternlogd xmm1, xmm2, xmm3, 210
+62f36d0925cbd2	vpternlogd xmm1{k1}, xmm2, xmm3, 210
+62f36d8925cbd2	vpternlogd xmm1{k1}{z}, xmm2, xmm3, 210
+62d36d0a254801d2	vpternlogd xmm1{k2}, xmm2, [r8+0x10], 210
+62d36d9a2508d2	vpternlogd xmm1{k2}{z}, xmm2, dword [r8]{1to4}, 210
+62f3ed4825cb96	vpternlogq zmm1, zmm2, zmm3, 150
+62f3ed4925cb96	vpternlogq zmm1{k1}, zmm2, zmm3, 150
+62f3edc925cb96	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 150
+62d3ed4a25881000000096	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 150
+62d3edda250896	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 150
+62f3ed2825cb96	vpternlogq ymm1, ymm2, ymm3, 150
+62f3ed2925cb96	vpternlogq ymm1{k1}, ymm2, ymm3, 150
+62f3eda925cb96	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 150
+62d3ed2a25881000000096	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 150
+62d3edba250896	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 150
+62f3ed0825cb96	vpternlogq xmm1, xmm2, xmm3, 150
+62f3ed0925cb96	vpternlogq xmm1{k1}, xmm2, xmm3, 150
+62f3ed8925cb96	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 150
+62d3ed0a25480196	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 150
+62d3ed9a250896	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 150
+62f3ed4825cbe8	vpternlogq zmm1, zmm2, zmm3, 232
+62f3ed4925cbe8	vpternlogq zmm1{k1}, zmm2, zmm3, 232
+62f3edc925cbe8	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 232
+62d3ed4a258810000000e8	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 232
+62d3edda2508e8	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 232
+62f3ed2825cbe8	vpternlogq ymm1, ymm2, ymm3, 232
+62f3ed2925cbe8	vpternlogq ymm1{k1}, ymm2, ymm3, 232
+62f3eda925cbe8	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 232
+62d3ed2a258810000000e8	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 232
+62d3edba2508e8	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 232
+62f3ed0825cbe8	vpternlogq xmm1, xmm2, xmm3, 232
+62f3ed0925cbe8	vpternlogq xmm1{k1}, xmm2, xmm3, 232
+62f3ed8925cbe8	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 232
+62d3ed0a254801e8	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 232
+62d3ed9a2508e8	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 232
+62f3ed4825cbca	vpternlogq zmm1, zmm2, zmm3, 202
+62f3ed4925cbca	vpternlogq zmm1{k1}, zmm2, zmm3, 202
+62f3edc925cbca	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 202
+62d3ed4a258810000000ca	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 202
+62d3edda2508ca	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 202
+62f3ed2825cbca	vpternlogq ymm1, ymm2, ymm3, 202
+62f3ed2925cbca	vpternlogq ymm1{k1}, ymm2, ymm3, 202
+62f3eda925cbca	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 202
+62d3ed2a258810000000ca	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 202
+62d3edba2508ca	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 202
+62f3ed0825cbca	vpternlogq xmm1, xmm2, xmm3, 202
+62f3ed0925cbca	vpternlogq xmm1{k1}, xmm2, xmm3, 202
+62f3ed8925cbca	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 202
+62d3ed0a254801ca	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 202
+62d3ed9a2508ca	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 202
+62f3ed4825cb80	vpternlogq zmm1, zmm2, zmm3, 128
+62f3ed4925cb80	vpternlogq zmm1{k1}, zmm2, zmm3, 128
+62f3edc925cb80	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 128
+62d3ed4a25881000000080	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 128
+62d3edda250880	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 128
+62f3ed2825cb80	vpternlogq ymm1, ymm2, ymm3, 128
+62f3ed2925cb80	vpternlogq ymm1{k1}, ymm2, ymm3, 128
+62f3eda925cb80	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 128
+62d3ed2a25881000000080	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 128
+62d3edba250880	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 128
+62f3ed0825cb80	vpternlogq xmm1, xmm2, xmm3, 128
+62f3ed0925cb80	vpternlogq xmm1{k1}, xmm2, xmm3, 128
+62f3ed8925cb80	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 128
+62d3ed0a25480180	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 128
+62d3ed9a250880	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 128
+62f3ed4825cb01	vpternlogq zmm1, zmm2, zmm3, 1
+62f3ed4925cb01	vpternlogq zmm1{k1}, zmm2, zmm3, 1
+62f3edc925cb01	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 1
+62d3ed4a25881000000001	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 1
+62d3edda250801	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 1
+62f3ed2825cb01	vpternlogq ymm1, ymm2, ymm3, 1
+62f3ed2925cb01	vpternlogq ymm1{k1}, ymm2, ymm3, 1
+62f3eda925cb01	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 1
+62d3ed2a25881000000001	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 1
+62d3edba250801	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 1
+62f3ed0825cb01	vpternlogq xmm1, xmm2, xmm3, 1
+62f3ed0925cb01	vpternlogq xmm1{k1}, xmm2, xmm3, 1
+62f3ed8925cb01	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 1
+62d3ed0a25480101	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 1
+62d3ed9a250801	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 1
+62f3ed4825cbf0	vpternlogq zmm1, zmm2, zmm3, 240
+62f3ed4925cbf0	vpternlogq zmm1{k1}, zmm2, zmm3, 240
+62f3edc925cbf0	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 240
+62d3ed4a258810000000f0	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 240
+62d3edda2508f0	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 240
+62f3ed2825cbf0	vpternlogq ymm1, ymm2, ymm3, 240
+62f3ed2925cbf0	vpternlogq ymm1{k1}, ymm2, ymm3, 240
+62f3eda925cbf0	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 240
+62d3ed2a258810000000f0	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 240
+62d3edba2508f0	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 240
+62f3ed0825cbf0	vpternlogq xmm1, xmm2, xmm3, 240
+62f3ed0925cbf0	vpternlogq xmm1{k1}, xmm2, xmm3, 240
+62f3ed8925cbf0	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 240
+62d3ed0a254801f0	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 240
+62d3ed9a2508f0	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 240
+62f3ed4825cb3c	vpternlogq zmm1, zmm2, zmm3, 60
+62f3ed4925cb3c	vpternlogq zmm1{k1}, zmm2, zmm3, 60
+62f3edc925cb3c	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 60
+62d3ed4a2588100000003c	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 60
+62d3edda25083c	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 60
+62f3ed2825cb3c	vpternlogq ymm1, ymm2, ymm3, 60
+62f3ed2925cb3c	vpternlogq ymm1{k1}, ymm2, ymm3, 60
+62f3eda925cb3c	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 60
+62d3ed2a2588100000003c	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 60
+62d3edba25083c	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 60
+62f3ed0825cb3c	vpternlogq xmm1, xmm2, xmm3, 60
+62f3ed0925cb3c	vpternlogq xmm1{k1}, xmm2, xmm3, 60
+62f3ed8925cb3c	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 60
+62d3ed0a2548013c	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 60
+62d3ed9a25083c	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 60
+62f3ed4825cbaa	vpternlogq zmm1, zmm2, zmm3, 170
+62f3ed4925cbaa	vpternlogq zmm1{k1}, zmm2, zmm3, 170
+62f3edc925cbaa	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 170
+62d3ed4a258810000000aa	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 170
+62d3edda2508aa	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 170
+62f3ed2825cbaa	vpternlogq ymm1, ymm2, ymm3, 170
+62f3ed2925cbaa	vpternlogq ymm1{k1}, ymm2, ymm3, 170
+62f3eda925cbaa	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 170
+62d3ed2a258810000000aa	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 170
+62d3edba2508aa	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 170
+62f3ed0825cbaa	vpternlogq xmm1, xmm2, xmm3, 170
+62f3ed0925cbaa	vpternlogq xmm1{k1}, xmm2, xmm3, 170
+62f3ed8925cbaa	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 170
+62d3ed0a254801aa	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 170
+62d3ed9a2508aa	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 170
+62f3ed4825cb55	vpternlogq zmm1, zmm2, zmm3, 85
+62f3ed4925cb55	vpternlogq zmm1{k1}, zmm2, zmm3, 85
+62f3edc925cb55	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 85
+62d3ed4a25881000000055	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 85
+62d3edda250855	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 85
+62f3ed2825cb55	vpternlogq ymm1, ymm2, ymm3, 85
+62f3ed2925cb55	vpternlogq ymm1{k1}, ymm2, ymm3, 85
+62f3eda925cb55	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 85
+62d3ed2a25881000000055	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 85
+62d3edba250855	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 85
+62f3ed0825cb55	vpternlogq xmm1, xmm2, xmm3, 85
+62f3ed0925cb55	vpternlogq xmm1{k1}, xmm2, xmm3, 85
+62f3ed8925cb55	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 85
+62d3ed0a25480155	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 85
+62d3ed9a250855	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 85
+62f3ed4825cbff	vpternlogq zmm1, zmm2, zmm3, 255
+62f3ed4925cbff	vpternlogq zmm1{k1}, zmm2, zmm3, 255
+62f3edc925cbff	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 255
+62d3ed4a258810000000ff	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 255
+62d3edda2508ff	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 255
+62f3ed2825cbff	vpternlogq ymm1, ymm2, ymm3, 255
+62f3ed2925cbff	vpternlogq ymm1{k1}, ymm2, ymm3, 255
+62f3eda925cbff	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 255
+62d3ed2a258810000000ff	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 255
+62d3edba2508ff	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 255
+62f3ed0825cbff	vpternlogq xmm1, xmm2, xmm3, 255
+62f3ed0925cbff	vpternlogq xmm1{k1}, xmm2, xmm3, 255
+62f3ed8925cbff	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 255
+62d3ed0a254801ff	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 255
+62d3ed9a2508ff	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 255
+62f3ed4825cb00	vpternlogq zmm1, zmm2, zmm3, 0
+62f3ed4925cb00	vpternlogq zmm1{k1}, zmm2, zmm3, 0
+62f3edc925cb00	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 0
+62d3ed4a25881000000000	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 0
+62d3edda250800	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 0
+62f3ed2825cb00	vpternlogq ymm1, ymm2, ymm3, 0
+62f3ed2925cb00	vpternlogq ymm1{k1}, ymm2, ymm3, 0
+62f3eda925cb00	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 0
+62d3ed2a25881000000000	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 0
+62d3edba250800	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 0
+62f3ed0825cb00	vpternlogq xmm1, xmm2, xmm3, 0
+62f3ed0925cb00	vpternlogq xmm1{k1}, xmm2, xmm3, 0
+62f3ed8925cb00	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 0
+62d3ed0a25480100	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 0
+62d3ed9a250800	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 0
+62f3ed4825cb69	vpternlogq zmm1, zmm2, zmm3, 105
+62f3ed4925cb69	vpternlogq zmm1{k1}, zmm2, zmm3, 105
+62f3edc925cb69	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 105
+62d3ed4a25881000000069	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 105
+62d3edda250869	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 105
+62f3ed2825cb69	vpternlogq ymm1, ymm2, ymm3, 105
+62f3ed2925cb69	vpternlogq ymm1{k1}, ymm2, ymm3, 105
+62f3eda925cb69	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 105
+62d3ed2a25881000000069	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 105
+62d3edba250869	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 105
+62f3ed0825cb69	vpternlogq xmm1, xmm2, xmm3, 105
+62f3ed0925cb69	vpternlogq xmm1{k1}, xmm2, xmm3, 105
+62f3ed8925cb69	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 105
+62d3ed0a25480169	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 105
+62d3ed9a250869	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 105
+62f3ed4825cb1b	vpternlogq zmm1, zmm2, zmm3, 27
+62f3ed4925cb1b	vpternlogq zmm1{k1}, zmm2, zmm3, 27
+62f3edc925cb1b	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 27
+62d3ed4a2588100000001b	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 27
+62d3edda25081b	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 27
+62f3ed2825cb1b	vpternlogq ymm1, ymm2, ymm3, 27
+62f3ed2925cb1b	vpternlogq ymm1{k1}, ymm2, ymm3, 27
+62f3eda925cb1b	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 27
+62d3ed2a2588100000001b	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 27
+62d3edba25081b	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 27
+62f3ed0825cb1b	vpternlogq xmm1, xmm2, xmm3, 27
+62f3ed0925cb1b	vpternlogq xmm1{k1}, xmm2, xmm3, 27
+62f3ed8925cb1b	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 27
+62d3ed0a2548011b	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 27
+62d3ed9a25081b	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 27
+62f3ed4825cbd2	vpternlogq zmm1, zmm2, zmm3, 210
+62f3ed4925cbd2	vpternlogq zmm1{k1}, zmm2, zmm3, 210
+62f3edc925cbd2	vpternlogq zmm1{k1}{z}, zmm2, zmm3, 210
+62d3ed4a258810000000d2	vpternlogq zmm1{k2}, zmm2, [r8+0x10], 210
+62d3edda2508d2	vpternlogq zmm1{k2}{z}, zmm2, qword [r8]{1to8}, 210
+62f3ed2825cbd2	vpternlogq ymm1, ymm2, ymm3, 210
+62f3ed2925cbd2	vpternlogq ymm1{k1}, ymm2, ymm3, 210
+62f3eda925cbd2	vpternlogq ymm1{k1}{z}, ymm2, ymm3, 210
+62d3ed2a258810000000d2	vpternlogq ymm1{k2}, ymm2, [r8+0x10], 210
+62d3edba2508d2	vpternlogq ymm1{k2}{z}, ymm2, qword [r8]{1to4}, 210
+62f3ed0825cbd2	vpternlogq xmm1, xmm2, xmm3, 210
+62f3ed0925cbd2	vpternlogq xmm1{k1}, xmm2, xmm3, 210
+62f3ed8925cbd2	vpternlogq xmm1{k1}{z}, xmm2, xmm3, 210
+62d3ed0a254801d2	vpternlogq xmm1{k2}, xmm2, [r8+0x10], 210
+62d3ed9a2508d2	vpternlogq xmm1{k2}{z}, xmm2, qword [r8]{1to2}, 210
+62f27d4830ca	vpmovzxbw zmm1, ymm2
+62f27d4930ca	vpmovzxbw zmm1{k1}, ymm2
+62f27dc930ca	vpmovzxbw zmm1{k1}{z}, ymm2
+62d27d4b308808000000	vpmovzxbw zmm1{k3}, [r8+0x8]
+c4e27d30ca	vpmovzxbw ymm1, xmm2
+62f27d2930ca	vpmovzxbw ymm1{k1}, xmm2
+62f27da930ca	vpmovzxbw ymm1{k1}{z}, xmm2
+62d27d2b308808000000	vpmovzxbw ymm1{k3}, [r8+0x8]
+c4e27930ca	vpmovzxbw xmm1, xmm2
+62f27d0930ca	vpmovzxbw xmm1{k1}, xmm2
+62f27d8930ca	vpmovzxbw xmm1{k1}{z}, xmm2
+62d27d0b304801	vpmovzxbw xmm1{k3}, [r8+0x8]
+62f27d4831ca	vpmovzxbd zmm1, xmm2
+62f27d4931ca	vpmovzxbd zmm1{k1}, xmm2
+62f27dc931ca	vpmovzxbd zmm1{k1}{z}, xmm2
+62d27d4b318808000000	vpmovzxbd zmm1{k3}, [r8+0x8]
+c4e27d31ca	vpmovzxbd ymm1, xmm2
+62f27d2931ca	vpmovzxbd ymm1{k1}, xmm2
+62f27da931ca	vpmovzxbd ymm1{k1}{z}, xmm2
+62d27d2b314801	vpmovzxbd ymm1{k3}, [r8+0x8]
+c4e27931ca	vpmovzxbd xmm1, xmm2
+62f27d0931ca	vpmovzxbd xmm1{k1}, xmm2
+62f27d8931ca	vpmovzxbd xmm1{k1}{z}, xmm2
+62d27d0b314802	vpmovzxbd xmm1{k3}, [r8+0x8]
+62f27d4832ca	vpmovzxbq zmm1, xmm2
+62f27d4932ca	vpmovzxbq zmm1{k1}, xmm2
+62f27dc932ca	vpmovzxbq zmm1{k1}{z}, xmm2
+62d27d4b324801	vpmovzxbq zmm1{k3}, [r8+0x8]
+c4e27d32ca	vpmovzxbq ymm1, xmm2
+62f27d2932ca	vpmovzxbq ymm1{k1}, xmm2
+62f27da932ca	vpmovzxbq ymm1{k1}{z}, xmm2
+62d27d2b324802	vpmovzxbq ymm1{k3}, [r8+0x8]
+c4e27932ca	vpmovzxbq xmm1, xmm2
+62f27d0932ca	vpmovzxbq xmm1{k1}, xmm2
+62f27d8932ca	vpmovzxbq xmm1{k1}{z}, xmm2
+62d27d0b324804	vpmovzxbq xmm1{k3}, [r8+0x8]
+62f27d4833ca	vpmovzxwd zmm1, ymm2
+62f27d4933ca	vpmovzxwd zmm1{k1}, ymm2
+62f27dc933ca	vpmovzxwd zmm1{k1}{z}, ymm2
+62d27d4b338808000000	vpmovzxwd zmm1{k3}, [r8+0x8]
+c4e27d33ca	vpmovzxwd ymm1, xmm2
+62f27d2933ca	vpmovzxwd ymm1{k1}, xmm2
+62f27da933ca	vpmovzxwd ymm1{k1}{z}, xmm2
+62d27d2b338808000000	vpmovzxwd ymm1{k3}, [r8+0x8]
+c4e27933ca	vpmovzxwd xmm1, xmm2
+62f27d0933ca	vpmovzxwd xmm1{k1}, xmm2
+62f27d8933ca	vpmovzxwd xmm1{k1}{z}, xmm2
+62d27d0b334801	vpmovzxwd xmm1{k3}, [r8+0x8]
+62f27d4834ca	vpmovzxwq zmm1, xmm2
+62f27d4934ca	vpmovzxwq zmm1{k1}, xmm2
+62f27dc934ca	vpmovzxwq zmm1{k1}{z}, xmm2
+62d27d4b348808000000	vpmovzxwq zmm1{k3}, [r8+0x8]
+c4e27d34ca	vpmovzxwq ymm1, xmm2
+62f27d2934ca	vpmovzxwq ymm1{k1}, xmm2
+62f27da934ca	vpmovzxwq ymm1{k1}{z}, xmm2
+62d27d2b344801	vpmovzxwq ymm1{k3}, [r8+0x8]
+c4e27934ca	vpmovzxwq xmm1, xmm2
+62f27d0934ca	vpmovzxwq xmm1{k1}, xmm2
+62f27d8934ca	vpmovzxwq xmm1{k1}{z}, xmm2
+62d27d0b344802	vpmovzxwq xmm1{k3}, [r8+0x8]
+62f27d4835ca	vpmovzxdq zmm1, ymm2
+62f27d4935ca	vpmovzxdq zmm1{k1}, ymm2
+62f27dc935ca	vpmovzxdq zmm1{k1}{z}, ymm2
+62d27d4b358808000000	vpmovzxdq zmm1{k3}, [r8+0x8]
+c4e27d35ca	vpmovzxdq ymm1, xmm2
+62f27d2935ca	vpmovzxdq ymm1{k1}, xmm2
+62f27da935ca	vpmovzxdq ymm1{k1}{z}, xmm2
+62d27d2b358808000000	vpmovzxdq ymm1{k3}, [r8+0x8]
+c4e27935ca	vpmovzxdq xmm1, xmm2
+62f27d0935ca	vpmovzxdq xmm1{k1}, xmm2
+62f27d8935ca	vpmovzxdq xmm1{k1}{z}, xmm2
+62d27d0b354801	vpmovzxdq xmm1{k3}, [r8+0x8]
+62f27d4820ca	vpmovsxbw zmm1, ymm2
+62f27d4920ca	vpmovsxbw zmm1{k1}, ymm2
+62f27dc920ca	vpmovsxbw zmm1{k1}{z}, ymm2
+62d27d4b208808000000	vpmovsxbw zmm1{k3}, [r8+0x8]
+c4e27d20ca	vpmovsxbw ymm1, xmm2
+62f27d2920ca	vpmovsxbw ymm1{k1}, xmm2
+62f27da920ca	vpmovsxbw ymm1{k1}{z}, xmm2
+62d27d2b208808000000	vpmovsxbw ymm1{k3}, [r8+0x8]
+c4e27920ca	vpmovsxbw xmm1, xmm2
+62f27d0920ca	vpmovsxbw xmm1{k1}, xmm2
+62f27d8920ca	vpmovsxbw xmm1{k1}{z}, xmm2
+62d27d0b204801	vpmovsxbw xmm1{k3}, [r8+0x8]
+62f27d4821ca	vpmovsxbd zmm1, xmm2
+62f27d4921ca	vpmovsxbd zmm1{k1}, xmm2
+62f27dc921ca	vpmovsxbd zmm1{k1}{z}, xmm2
+62d27d4b218808000000	vpmovsxbd zmm1{k3}, [r8+0x8]
+c4e27d21ca	vpmovsxbd ymm1, xmm2
+62f27d2921ca	vpmovsxbd ymm1{k1}, xmm2
+62f27da921ca	vpmovsxbd ymm1{k1}{z}, xmm2
+62d27d2b214801	vpmovsxbd ymm1{k3}, [r8+0x8]
+c4e27921ca	vpmovsxbd xmm1, xmm2
+62f27d0921ca	vpmovsxbd xmm1{k1}, xmm2
+62f27d8921ca	vpmovsxbd xmm1{k1}{z}, xmm2
+62d27d0b214802	vpmovsxbd xmm1{k3}, [r8+0x8]
+62f27d4822ca	vpmovsxbq zmm1, xmm2
+62f27d4922ca	vpmovsxbq zmm1{k1}, xmm2
+62f27dc922ca	vpmovsxbq zmm1{k1}{z}, xmm2
+62d27d4b224801	vpmovsxbq zmm1{k3}, [r8+0x8]
+c4e27d22ca	vpmovsxbq ymm1, xmm2
+62f27d2922ca	vpmovsxbq ymm1{k1}, xmm2
+62f27da922ca	vpmovsxbq ymm1{k1}{z}, xmm2
+62d27d2b224802	vpmovsxbq ymm1{k3}, [r8+0x8]
+c4e27922ca	vpmovsxbq xmm1, xmm2
+62f27d0922ca	vpmovsxbq xmm1{k1}, xmm2
+62f27d8922ca	vpmovsxbq xmm1{k1}{z}, xmm2
+62d27d0b224804	vpmovsxbq xmm1{k3}, [r8+0x8]
+62f27d4823ca	vpmovsxwd zmm1, ymm2
+62f27d4923ca	vpmovsxwd zmm1{k1}, ymm2
+62f27dc923ca	vpmovsxwd zmm1{k1}{z}, ymm2
+62d27d4b238808000000	vpmovsxwd zmm1{k3}, [r8+0x8]
+c4e27d23ca	vpmovsxwd ymm1, xmm2
+62f27d2923ca	vpmovsxwd ymm1{k1}, xmm2
+62f27da923ca	vpmovsxwd ymm1{k1}{z}, xmm2
+62d27d2b238808000000	vpmovsxwd ymm1{k3}, [r8+0x8]
+c4e27923ca	vpmovsxwd xmm1, xmm2
+62f27d0923ca	vpmovsxwd xmm1{k1}, xmm2
+62f27d8923ca	vpmovsxwd xmm1{k1}{z}, xmm2
+62d27d0b234801	vpmovsxwd xmm1{k3}, [r8+0x8]
+62f27d4824ca	vpmovsxwq zmm1, xmm2
+62f27d4924ca	vpmovsxwq zmm1{k1}, xmm2
+62f27dc924ca	vpmovsxwq zmm1{k1}{z}, xmm2
+62d27d4b248808000000	vpmovsxwq zmm1{k3}, [r8+0x8]
+c4e27d24ca	vpmovsxwq ymm1, xmm2
+62f27d2924ca	vpmovsxwq ymm1{k1}, xmm2
+62f27da924ca	vpmovsxwq ymm1{k1}{z}, xmm2
+62d27d2b244801	vpmovsxwq ymm1{k3}, [r8+0x8]
+c4e27924ca	vpmovsxwq xmm1, xmm2
+62f27d0924ca	vpmovsxwq xmm1{k1}, xmm2
+62f27d8924ca	vpmovsxwq xmm1{k1}{z}, xmm2
+62d27d0b244802	vpmovsxwq xmm1{k3}, [r8+0x8]
+62f27d4825ca	vpmovsxdq zmm1, ymm2
+62f27d4925ca	vpmovsxdq zmm1{k1}, ymm2
+62f27dc925ca	vpmovsxdq zmm1{k1}{z}, ymm2
+62d27d4b258808000000	vpmovsxdq zmm1{k3}, [r8+0x8]
+c4e27d25ca	vpmovsxdq ymm1, xmm2
+62f27d2925ca	vpmovsxdq ymm1{k1}, xmm2
+62f27da925ca	vpmovsxdq ymm1{k1}{z}, xmm2
+62d27d2b258808000000	vpmovsxdq ymm1{k3}, [r8+0x8]
+c4e27925ca	vpmovsxdq xmm1, xmm2
+62f27d0925ca	vpmovsxdq xmm1{k1}, xmm2
+62f27d8925ca	vpmovsxdq xmm1{k1}{z}, xmm2
+62d27d0b254801	vpmovsxdq xmm1{k3}, [r8+0x8]

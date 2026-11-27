@@ -1,0 +1,749 @@
+660ffcc1	paddb xmm0, xmm1	sse2	int
+66410ffc5010	paddb xmm2, [r8+0x10]	sse2	int
+c5f1fcc2	vpaddb xmm0, xmm1, xmm2	avx	int
+c4c171fc5820	vpaddb xmm3, xmm1, [r8+0x20]	avx	int
+c5f5fcc2	vpaddb ymm0, ymm1, ymm2	avx2	int
+c4c16dfc5820	vpaddb ymm3, ymm2, [r8+0x20]	avx2	int
+660ffdc1	paddw xmm0, xmm1	sse2	int
+66410ffd5010	paddw xmm2, [r8+0x10]	sse2	int
+c5f1fdc2	vpaddw xmm0, xmm1, xmm2	avx	int
+c4c171fd5820	vpaddw xmm3, xmm1, [r8+0x20]	avx	int
+c5f5fdc2	vpaddw ymm0, ymm1, ymm2	avx2	int
+c4c16dfd5820	vpaddw ymm3, ymm2, [r8+0x20]	avx2	int
+660ffec1	paddd xmm0, xmm1	sse2	int
+66410ffe5010	paddd xmm2, [r8+0x10]	sse2	int
+c5f1fec2	vpaddd xmm0, xmm1, xmm2	avx	int
+c4c171fe5820	vpaddd xmm3, xmm1, [r8+0x20]	avx	int
+c5f5fec2	vpaddd ymm0, ymm1, ymm2	avx2	int
+c4c16dfe5820	vpaddd ymm3, ymm2, [r8+0x20]	avx2	int
+660fd4c1	paddq xmm0, xmm1	sse2	int
+66410fd45010	paddq xmm2, [r8+0x10]	sse2	int
+c5f1d4c2	vpaddq xmm0, xmm1, xmm2	avx	int
+c4c171d45820	vpaddq xmm3, xmm1, [r8+0x20]	avx	int
+c5f5d4c2	vpaddq ymm0, ymm1, ymm2	avx2	int
+c4c16dd45820	vpaddq ymm3, ymm2, [r8+0x20]	avx2	int
+660ff8c1	psubb xmm0, xmm1	sse2	int
+66410ff85010	psubb xmm2, [r8+0x10]	sse2	int
+c5f1f8c2	vpsubb xmm0, xmm1, xmm2	avx	int
+c4c171f85820	vpsubb xmm3, xmm1, [r8+0x20]	avx	int
+c5f5f8c2	vpsubb ymm0, ymm1, ymm2	avx2	int
+c4c16df85820	vpsubb ymm3, ymm2, [r8+0x20]	avx2	int
+660ff9c1	psubw xmm0, xmm1	sse2	int
+66410ff95010	psubw xmm2, [r8+0x10]	sse2	int
+c5f1f9c2	vpsubw xmm0, xmm1, xmm2	avx	int
+c4c171f95820	vpsubw xmm3, xmm1, [r8+0x20]	avx	int
+c5f5f9c2	vpsubw ymm0, ymm1, ymm2	avx2	int
+c4c16df95820	vpsubw ymm3, ymm2, [r8+0x20]	avx2	int
+660ffac1	psubd xmm0, xmm1	sse2	int
+66410ffa5010	psubd xmm2, [r8+0x10]	sse2	int
+c5f1fac2	vpsubd xmm0, xmm1, xmm2	avx	int
+c4c171fa5820	vpsubd xmm3, xmm1, [r8+0x20]	avx	int
+c5f5fac2	vpsubd ymm0, ymm1, ymm2	avx2	int
+c4c16dfa5820	vpsubd ymm3, ymm2, [r8+0x20]	avx2	int
+660ffbc1	psubq xmm0, xmm1	sse2	int
+66410ffb5010	psubq xmm2, [r8+0x10]	sse2	int
+c5f1fbc2	vpsubq xmm0, xmm1, xmm2	avx	int
+c4c171fb5820	vpsubq xmm3, xmm1, [r8+0x20]	avx	int
+c5f5fbc2	vpsubq ymm0, ymm1, ymm2	avx2	int
+c4c16dfb5820	vpsubq ymm3, ymm2, [r8+0x20]	avx2	int
+660fd5c1	pmullw xmm0, xmm1	sse2	int
+66410fd55010	pmullw xmm2, [r8+0x10]	sse2	int
+c5f1d5c2	vpmullw xmm0, xmm1, xmm2	avx	int
+c4c171d55820	vpmullw xmm3, xmm1, [r8+0x20]	avx	int
+c5f5d5c2	vpmullw ymm0, ymm1, ymm2	avx2	int
+c4c16dd55820	vpmullw ymm3, ymm2, [r8+0x20]	avx2	int
+660f3840c1	pmulld xmm0, xmm1	sse4.1	int
+66410f38405010	pmulld xmm2, [r8+0x10]	sse4.1	int
+c4e27140c2	vpmulld xmm0, xmm1, xmm2	avx	int
+c4c271405820	vpmulld xmm3, xmm1, [r8+0x20]	avx	int
+c4e27540c2	vpmulld ymm0, ymm1, ymm2	avx2	int
+c4c26d405820	vpmulld ymm3, ymm2, [r8+0x20]	avx2	int
+660fdbc1	pand xmm0, xmm1	sse2	int
+66410fdb5010	pand xmm2, [r8+0x10]	sse2	int
+c5f1dbc2	vpand xmm0, xmm1, xmm2	avx	int
+c4c171db5820	vpand xmm3, xmm1, [r8+0x20]	avx	int
+c5f5dbc2	vpand ymm0, ymm1, ymm2	avx2	int
+c4c16ddb5820	vpand ymm3, ymm2, [r8+0x20]	avx2	int
+660fdfc1	pandn xmm0, xmm1	sse2	int
+66410fdf5010	pandn xmm2, [r8+0x10]	sse2	int
+c5f1dfc2	vpandn xmm0, xmm1, xmm2	avx	int
+c4c171df5820	vpandn xmm3, xmm1, [r8+0x20]	avx	int
+c5f5dfc2	vpandn ymm0, ymm1, ymm2	avx2	int
+c4c16ddf5820	vpandn ymm3, ymm2, [r8+0x20]	avx2	int
+660febc1	por xmm0, xmm1	sse2	int
+66410feb5010	por xmm2, [r8+0x10]	sse2	int
+c5f1ebc2	vpor xmm0, xmm1, xmm2	avx	int
+c4c171eb5820	vpor xmm3, xmm1, [r8+0x20]	avx	int
+c5f5ebc2	vpor ymm0, ymm1, ymm2	avx2	int
+c4c16deb5820	vpor ymm3, ymm2, [r8+0x20]	avx2	int
+660fefc1	pxor xmm0, xmm1	sse2	int
+66410fef5010	pxor xmm2, [r8+0x10]	sse2	int
+c5f1efc2	vpxor xmm0, xmm1, xmm2	avx	int
+c4c171ef5820	vpxor xmm3, xmm1, [r8+0x20]	avx	int
+c5f5efc2	vpxor ymm0, ymm1, ymm2	avx2	int
+c4c16def5820	vpxor ymm3, ymm2, [r8+0x20]	avx2	int
+660f74c1	pcmpeqb xmm0, xmm1	sse2	int
+66410f745010	pcmpeqb xmm2, [r8+0x10]	sse2	int
+c5f174c2	vpcmpeqb xmm0, xmm1, xmm2	avx	int
+c4c171745820	vpcmpeqb xmm3, xmm1, [r8+0x20]	avx	int
+c5f574c2	vpcmpeqb ymm0, ymm1, ymm2	avx2	int
+c4c16d745820	vpcmpeqb ymm3, ymm2, [r8+0x20]	avx2	int
+660f75c1	pcmpeqw xmm0, xmm1	sse2	int
+66410f755010	pcmpeqw xmm2, [r8+0x10]	sse2	int
+c5f175c2	vpcmpeqw xmm0, xmm1, xmm2	avx	int
+c4c171755820	vpcmpeqw xmm3, xmm1, [r8+0x20]	avx	int
+c5f575c2	vpcmpeqw ymm0, ymm1, ymm2	avx2	int
+c4c16d755820	vpcmpeqw ymm3, ymm2, [r8+0x20]	avx2	int
+660f76c1	pcmpeqd xmm0, xmm1	sse2	int
+66410f765010	pcmpeqd xmm2, [r8+0x10]	sse2	int
+c5f176c2	vpcmpeqd xmm0, xmm1, xmm2	avx	int
+c4c171765820	vpcmpeqd xmm3, xmm1, [r8+0x20]	avx	int
+c5f576c2	vpcmpeqd ymm0, ymm1, ymm2	avx2	int
+c4c16d765820	vpcmpeqd ymm3, ymm2, [r8+0x20]	avx2	int
+660f3829c1	pcmpeqq xmm0, xmm1	sse4.1	int
+66410f38295010	pcmpeqq xmm2, [r8+0x10]	sse4.1	int
+c4e27129c2	vpcmpeqq xmm0, xmm1, xmm2	avx	int
+c4c271295820	vpcmpeqq xmm3, xmm1, [r8+0x20]	avx	int
+c4e27529c2	vpcmpeqq ymm0, ymm1, ymm2	avx2	int
+c4c26d295820	vpcmpeqq ymm3, ymm2, [r8+0x20]	avx2	int
+660f64c1	pcmpgtb xmm0, xmm1	sse2	int
+66410f645010	pcmpgtb xmm2, [r8+0x10]	sse2	int
+c5f164c2	vpcmpgtb xmm0, xmm1, xmm2	avx	int
+c4c171645820	vpcmpgtb xmm3, xmm1, [r8+0x20]	avx	int
+c5f564c2	vpcmpgtb ymm0, ymm1, ymm2	avx2	int
+c4c16d645820	vpcmpgtb ymm3, ymm2, [r8+0x20]	avx2	int
+660f65c1	pcmpgtw xmm0, xmm1	sse2	int
+66410f655010	pcmpgtw xmm2, [r8+0x10]	sse2	int
+c5f165c2	vpcmpgtw xmm0, xmm1, xmm2	avx	int
+c4c171655820	vpcmpgtw xmm3, xmm1, [r8+0x20]	avx	int
+c5f565c2	vpcmpgtw ymm0, ymm1, ymm2	avx2	int
+c4c16d655820	vpcmpgtw ymm3, ymm2, [r8+0x20]	avx2	int
+660f66c1	pcmpgtd xmm0, xmm1	sse2	int
+66410f665010	pcmpgtd xmm2, [r8+0x10]	sse2	int
+c5f166c2	vpcmpgtd xmm0, xmm1, xmm2	avx	int
+c4c171665820	vpcmpgtd xmm3, xmm1, [r8+0x20]	avx	int
+c5f566c2	vpcmpgtd ymm0, ymm1, ymm2	avx2	int
+c4c16d665820	vpcmpgtd ymm3, ymm2, [r8+0x20]	avx2	int
+660f3837c1	pcmpgtq xmm0, xmm1	sse4.2	int
+66410f38375010	pcmpgtq xmm2, [r8+0x10]	sse4.2	int
+c4e27137c2	vpcmpgtq xmm0, xmm1, xmm2	avx	int
+c4c271375820	vpcmpgtq xmm3, xmm1, [r8+0x20]	avx	int
+c4e27537c2	vpcmpgtq ymm0, ymm1, ymm2	avx2	int
+c4c26d375820	vpcmpgtq ymm3, ymm2, [r8+0x20]	avx2	int
+0f54c1	andps xmm0, xmm1	sse	int
+410f545010	andps xmm2, [r8+0x10]	sse	int
+c5f054c2	vandps xmm0, xmm1, xmm2	avx	int
+c4c170545820	vandps xmm3, xmm1, [r8+0x20]	avx	int
+c5f454c2	vandps ymm0, ymm1, ymm2	avx	int
+c4c16c545820	vandps ymm3, ymm2, [r8+0x20]	avx	int
+0f55c1	andnps xmm0, xmm1	sse	int
+410f555010	andnps xmm2, [r8+0x10]	sse	int
+c5f055c2	vandnps xmm0, xmm1, xmm2	avx	int
+c4c170555820	vandnps xmm3, xmm1, [r8+0x20]	avx	int
+c5f455c2	vandnps ymm0, ymm1, ymm2	avx	int
+c4c16c555820	vandnps ymm3, ymm2, [r8+0x20]	avx	int
+0f56c1	orps xmm0, xmm1	sse	int
+410f565010	orps xmm2, [r8+0x10]	sse	int
+c5f056c2	vorps xmm0, xmm1, xmm2	avx	int
+c4c170565820	vorps xmm3, xmm1, [r8+0x20]	avx	int
+c5f456c2	vorps ymm0, ymm1, ymm2	avx	int
+c4c16c565820	vorps ymm3, ymm2, [r8+0x20]	avx	int
+0f57c1	xorps xmm0, xmm1	sse	int
+410f575010	xorps xmm2, [r8+0x10]	sse	int
+c5f057c2	vxorps xmm0, xmm1, xmm2	avx	int
+c4c170575820	vxorps xmm3, xmm1, [r8+0x20]	avx	int
+c5f457c2	vxorps ymm0, ymm1, ymm2	avx	int
+c4c16c575820	vxorps ymm3, ymm2, [r8+0x20]	avx	int
+660f54c1	andpd xmm0, xmm1	sse2	int
+66410f545010	andpd xmm2, [r8+0x10]	sse2	int
+c5f154c2	vandpd xmm0, xmm1, xmm2	avx	int
+c4c171545820	vandpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f554c2	vandpd ymm0, ymm1, ymm2	avx	int
+c4c16d545820	vandpd ymm3, ymm2, [r8+0x20]	avx	int
+660f55c1	andnpd xmm0, xmm1	sse2	int
+66410f555010	andnpd xmm2, [r8+0x10]	sse2	int
+c5f155c2	vandnpd xmm0, xmm1, xmm2	avx	int
+c4c171555820	vandnpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f555c2	vandnpd ymm0, ymm1, ymm2	avx	int
+c4c16d555820	vandnpd ymm3, ymm2, [r8+0x20]	avx	int
+660f56c1	orpd xmm0, xmm1	sse2	int
+66410f565010	orpd xmm2, [r8+0x10]	sse2	int
+c5f156c2	vorpd xmm0, xmm1, xmm2	avx	int
+c4c171565820	vorpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f556c2	vorpd ymm0, ymm1, ymm2	avx	int
+c4c16d565820	vorpd ymm3, ymm2, [r8+0x20]	avx	int
+660f57c1	xorpd xmm0, xmm1	sse2	int
+66410f575010	xorpd xmm2, [r8+0x10]	sse2	int
+c5f157c2	vxorpd xmm0, xmm1, xmm2	avx	int
+c4c171575820	vxorpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f557c2	vxorpd ymm0, ymm1, ymm2	avx	int
+c4c16d575820	vxorpd ymm3, ymm2, [r8+0x20]	avx	int
+660f60c1	punpcklbw xmm0, xmm1	sse2	int
+66410f605010	punpcklbw xmm2, [r8+0x10]	sse2	int
+c5f160c2	vpunpcklbw xmm0, xmm1, xmm2	avx	int
+c4c171605820	vpunpcklbw xmm3, xmm1, [r8+0x20]	avx	int
+c5f560c2	vpunpcklbw ymm0, ymm1, ymm2	avx2	int
+c4c16d605820	vpunpcklbw ymm3, ymm2, [r8+0x20]	avx2	int
+660f61c1	punpcklwd xmm0, xmm1	sse2	int
+66410f615010	punpcklwd xmm2, [r8+0x10]	sse2	int
+c5f161c2	vpunpcklwd xmm0, xmm1, xmm2	avx	int
+c4c171615820	vpunpcklwd xmm3, xmm1, [r8+0x20]	avx	int
+c5f561c2	vpunpcklwd ymm0, ymm1, ymm2	avx2	int
+c4c16d615820	vpunpcklwd ymm3, ymm2, [r8+0x20]	avx2	int
+660f62c1	punpckldq xmm0, xmm1	sse2	int
+66410f625010	punpckldq xmm2, [r8+0x10]	sse2	int
+c5f162c2	vpunpckldq xmm0, xmm1, xmm2	avx	int
+c4c171625820	vpunpckldq xmm3, xmm1, [r8+0x20]	avx	int
+c5f562c2	vpunpckldq ymm0, ymm1, ymm2	avx2	int
+c4c16d625820	vpunpckldq ymm3, ymm2, [r8+0x20]	avx2	int
+660f6cc1	punpcklqdq xmm0, xmm1	sse2	int
+66410f6c5010	punpcklqdq xmm2, [r8+0x10]	sse2	int
+c5f16cc2	vpunpcklqdq xmm0, xmm1, xmm2	avx	int
+c4c1716c5820	vpunpcklqdq xmm3, xmm1, [r8+0x20]	avx	int
+c5f56cc2	vpunpcklqdq ymm0, ymm1, ymm2	avx2	int
+c4c16d6c5820	vpunpcklqdq ymm3, ymm2, [r8+0x20]	avx2	int
+660f68c1	punpckhbw xmm0, xmm1	sse2	int
+66410f685010	punpckhbw xmm2, [r8+0x10]	sse2	int
+c5f168c2	vpunpckhbw xmm0, xmm1, xmm2	avx	int
+c4c171685820	vpunpckhbw xmm3, xmm1, [r8+0x20]	avx	int
+c5f568c2	vpunpckhbw ymm0, ymm1, ymm2	avx2	int
+c4c16d685820	vpunpckhbw ymm3, ymm2, [r8+0x20]	avx2	int
+660f69c1	punpckhwd xmm0, xmm1	sse2	int
+66410f695010	punpckhwd xmm2, [r8+0x10]	sse2	int
+c5f169c2	vpunpckhwd xmm0, xmm1, xmm2	avx	int
+c4c171695820	vpunpckhwd xmm3, xmm1, [r8+0x20]	avx	int
+c5f569c2	vpunpckhwd ymm0, ymm1, ymm2	avx2	int
+c4c16d695820	vpunpckhwd ymm3, ymm2, [r8+0x20]	avx2	int
+660f6ac1	punpckhdq xmm0, xmm1	sse2	int
+66410f6a5010	punpckhdq xmm2, [r8+0x10]	sse2	int
+c5f16ac2	vpunpckhdq xmm0, xmm1, xmm2	avx	int
+c4c1716a5820	vpunpckhdq xmm3, xmm1, [r8+0x20]	avx	int
+c5f56ac2	vpunpckhdq ymm0, ymm1, ymm2	avx2	int
+c4c16d6a5820	vpunpckhdq ymm3, ymm2, [r8+0x20]	avx2	int
+660f6dc1	punpckhqdq xmm0, xmm1	sse2	int
+66410f6d5010	punpckhqdq xmm2, [r8+0x10]	sse2	int
+c5f16dc2	vpunpckhqdq xmm0, xmm1, xmm2	avx	int
+c4c1716d5820	vpunpckhqdq xmm3, xmm1, [r8+0x20]	avx	int
+c5f56dc2	vpunpckhqdq ymm0, ymm1, ymm2	avx2	int
+c4c16d6d5820	vpunpckhqdq ymm3, ymm2, [r8+0x20]	avx2	int
+0f14c1	unpcklps xmm0, xmm1	sse	int
+410f145010	unpcklps xmm2, [r8+0x10]	sse	int
+c5f014c2	vunpcklps xmm0, xmm1, xmm2	avx	int
+c4c170145820	vunpcklps xmm3, xmm1, [r8+0x20]	avx	int
+c5f414c2	vunpcklps ymm0, ymm1, ymm2	avx	int
+c4c16c145820	vunpcklps ymm3, ymm2, [r8+0x20]	avx	int
+660f14c1	unpcklpd xmm0, xmm1	sse2	int
+66410f145010	unpcklpd xmm2, [r8+0x10]	sse2	int
+c5f114c2	vunpcklpd xmm0, xmm1, xmm2	avx	int
+c4c171145820	vunpcklpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f514c2	vunpcklpd ymm0, ymm1, ymm2	avx	int
+c4c16d145820	vunpcklpd ymm3, ymm2, [r8+0x20]	avx	int
+0f15c1	unpckhps xmm0, xmm1	sse	int
+410f155010	unpckhps xmm2, [r8+0x10]	sse	int
+c5f015c2	vunpckhps xmm0, xmm1, xmm2	avx	int
+c4c170155820	vunpckhps xmm3, xmm1, [r8+0x20]	avx	int
+c5f415c2	vunpckhps ymm0, ymm1, ymm2	avx	int
+c4c16c155820	vunpckhps ymm3, ymm2, [r8+0x20]	avx	int
+660f15c1	unpckhpd xmm0, xmm1	sse2	int
+66410f155010	unpckhpd xmm2, [r8+0x10]	sse2	int
+c5f115c2	vunpckhpd xmm0, xmm1, xmm2	avx	int
+c4c171155820	vunpckhpd xmm3, xmm1, [r8+0x20]	avx	int
+c5f515c2	vunpckhpd ymm0, ymm1, ymm2	avx	int
+c4c16d155820	vunpckhpd ymm3, ymm2, [r8+0x20]	avx	int
+0f58c1	addps xmm0, xmm1	sse2	fpps
+410f584810	addps xmm1, [r8+0x10]	sse2	fpps
+c5f058c2	vaddps xmm0, xmm1, xmm2	avx	fpps
+c4c1685818	vaddps xmm3, xmm2, [r8]	avx	fpps
+c5f458c2	vaddps ymm0, ymm1, ymm2	avx	fpps
+660f58c1	addpd xmm0, xmm1	sse2	fppd
+66410f584810	addpd xmm1, [r8+0x10]	sse2	fppd
+c5f158c2	vaddpd xmm0, xmm1, xmm2	avx	fppd
+c4c1695818	vaddpd xmm3, xmm2, [r8]	avx	fppd
+c5f558c2	vaddpd ymm0, ymm1, ymm2	avx	fppd
+0f5cc1	subps xmm0, xmm1	sse2	fpps
+410f5c4810	subps xmm1, [r8+0x10]	sse2	fpps
+c5f05cc2	vsubps xmm0, xmm1, xmm2	avx	fpps
+c4c1685c18	vsubps xmm3, xmm2, [r8]	avx	fpps
+c5f45cc2	vsubps ymm0, ymm1, ymm2	avx	fpps
+660f5cc1	subpd xmm0, xmm1	sse2	fppd
+66410f5c4810	subpd xmm1, [r8+0x10]	sse2	fppd
+c5f15cc2	vsubpd xmm0, xmm1, xmm2	avx	fppd
+c4c1695c18	vsubpd xmm3, xmm2, [r8]	avx	fppd
+c5f55cc2	vsubpd ymm0, ymm1, ymm2	avx	fppd
+0f59c1	mulps xmm0, xmm1	sse2	fpps
+410f594810	mulps xmm1, [r8+0x10]	sse2	fpps
+c5f059c2	vmulps xmm0, xmm1, xmm2	avx	fpps
+c4c1685918	vmulps xmm3, xmm2, [r8]	avx	fpps
+c5f459c2	vmulps ymm0, ymm1, ymm2	avx	fpps
+660f59c1	mulpd xmm0, xmm1	sse2	fppd
+66410f594810	mulpd xmm1, [r8+0x10]	sse2	fppd
+c5f159c2	vmulpd xmm0, xmm1, xmm2	avx	fppd
+c4c1695918	vmulpd xmm3, xmm2, [r8]	avx	fppd
+c5f559c2	vmulpd ymm0, ymm1, ymm2	avx	fppd
+0f5ec1	divps xmm0, xmm1	sse2	fpps
+410f5e4810	divps xmm1, [r8+0x10]	sse2	fpps
+c5f05ec2	vdivps xmm0, xmm1, xmm2	avx	fpps
+c4c1685e18	vdivps xmm3, xmm2, [r8]	avx	fpps
+c5f45ec2	vdivps ymm0, ymm1, ymm2	avx	fpps
+660f5ec1	divpd xmm0, xmm1	sse2	fppd
+66410f5e4810	divpd xmm1, [r8+0x10]	sse2	fppd
+c5f15ec2	vdivpd xmm0, xmm1, xmm2	avx	fppd
+c4c1695e18	vdivpd xmm3, xmm2, [r8]	avx	fppd
+c5f55ec2	vdivpd ymm0, ymm1, ymm2	avx	fppd
+f30f58c1	addss xmm0, xmm1	sse2	fpps
+f3410f584810	addss xmm1, [r8+0x10]	sse2	fpps
+c5f258c2	vaddss xmm0, xmm1, xmm2	avx	fpps
+c4c16a5818	vaddss xmm3, xmm2, [r8]	avx	fpps
+f20f58c1	addsd xmm0, xmm1	sse2	fppd
+f2410f584810	addsd xmm1, [r8+0x10]	sse2	fppd
+c5f358c2	vaddsd xmm0, xmm1, xmm2	avx	fppd
+c4c16b5818	vaddsd xmm3, xmm2, [r8]	avx	fppd
+f30f5cc1	subss xmm0, xmm1	sse2	fpps
+f3410f5c4810	subss xmm1, [r8+0x10]	sse2	fpps
+c5f25cc2	vsubss xmm0, xmm1, xmm2	avx	fpps
+c4c16a5c18	vsubss xmm3, xmm2, [r8]	avx	fpps
+f20f5cc1	subsd xmm0, xmm1	sse2	fppd
+f2410f5c4810	subsd xmm1, [r8+0x10]	sse2	fppd
+c5f35cc2	vsubsd xmm0, xmm1, xmm2	avx	fppd
+c4c16b5c18	vsubsd xmm3, xmm2, [r8]	avx	fppd
+f30f59c1	mulss xmm0, xmm1	sse2	fpps
+f3410f594810	mulss xmm1, [r8+0x10]	sse2	fpps
+c5f259c2	vmulss xmm0, xmm1, xmm2	avx	fpps
+c4c16a5918	vmulss xmm3, xmm2, [r8]	avx	fpps
+f20f59c1	mulsd xmm0, xmm1	sse2	fppd
+f2410f594810	mulsd xmm1, [r8+0x10]	sse2	fppd
+c5f359c2	vmulsd xmm0, xmm1, xmm2	avx	fppd
+c4c16b5918	vmulsd xmm3, xmm2, [r8]	avx	fppd
+f30f5ec1	divss xmm0, xmm1	sse2	fpps
+f3410f5e4810	divss xmm1, [r8+0x10]	sse2	fpps
+c5f25ec2	vdivss xmm0, xmm1, xmm2	avx	fpps
+c4c16a5e18	vdivss xmm3, xmm2, [r8]	avx	fpps
+f20f5ec1	divsd xmm0, xmm1	sse2	fppd
+f2410f5e4810	divsd xmm1, [r8+0x10]	sse2	fppd
+c5f35ec2	vdivsd xmm0, xmm1, xmm2	avx	fppd
+c4c16b5e18	vdivsd xmm3, xmm2, [r8]	avx	fppd
+0f51c1	sqrtps xmm0, xmm1	sse2	fpps
+c5f851c1	vsqrtps xmm0, xmm1	avx	fpps
+c5fc51c1	vsqrtps ymm0, ymm1	avx	fpps
+660f51c1	sqrtpd xmm0, xmm1	sse2	fppd
+c5f951c1	vsqrtpd xmm0, xmm1	avx	fppd
+c5fd51c1	vsqrtpd ymm0, ymm1	avx	fppd
+f30f51c1	sqrtss xmm0, xmm1	sse2	fpps
+c5f251c2	vsqrtss xmm0, xmm1, xmm2	avx	fpps
+f20f51c1	sqrtsd xmm0, xmm1	sse2	fppd
+c5f351c2	vsqrtsd xmm0, xmm1, xmm2	avx	fppd
+660f70c11b	pshufd xmm0, xmm1, 27	sse2	int
+66410f7050101b	pshufd xmm2, [r8+0x10], 27	sse2	int
+c5f970c11b	vpshufd xmm0, xmm1, 27	avx	int
+c5fd70c11b	vpshufd ymm0, ymm1, 27	avx2	int
+0fc6c11b	shufps xmm0, xmm1, 27	sse	int
+c5f4c6c21b	vshufps ymm0, ymm1, ymm2, 27	avx	int
+c5f0c6c21b	vshufps xmm0, xmm1, xmm2, 27	avx	int
+660f70c1e4	pshufd xmm0, xmm1, 228	sse2	int
+66410f705010e4	pshufd xmm2, [r8+0x10], 228	sse2	int
+c5f970c1e4	vpshufd xmm0, xmm1, 228	avx	int
+c5fd70c1e4	vpshufd ymm0, ymm1, 228	avx2	int
+0fc6c1e4	shufps xmm0, xmm1, 228	sse	int
+c5f4c6c2e4	vshufps ymm0, ymm1, ymm2, 228	avx	int
+c5f0c6c2e4	vshufps xmm0, xmm1, xmm2, 228	avx	int
+660f70c14e	pshufd xmm0, xmm1, 78	sse2	int
+66410f7050104e	pshufd xmm2, [r8+0x10], 78	sse2	int
+c5f970c14e	vpshufd xmm0, xmm1, 78	avx	int
+c5fd70c14e	vpshufd ymm0, ymm1, 78	avx2	int
+0fc6c14e	shufps xmm0, xmm1, 78	sse	int
+c5f4c6c24e	vshufps ymm0, ymm1, ymm2, 78	avx	int
+c5f0c6c24e	vshufps xmm0, xmm1, xmm2, 78	avx	int
+660f70c100	pshufd xmm0, xmm1, 0	sse2	int
+66410f70501000	pshufd xmm2, [r8+0x10], 0	sse2	int
+c5f970c100	vpshufd xmm0, xmm1, 0	avx	int
+c5fd70c100	vpshufd ymm0, ymm1, 0	avx2	int
+0fc6c100	shufps xmm0, xmm1, 0	sse	int
+c5f4c6c200	vshufps ymm0, ymm1, ymm2, 0	avx	int
+c5f0c6c200	vshufps xmm0, xmm1, xmm2, 0	avx	int
+660f70c1aa	pshufd xmm0, xmm1, 170	sse2	int
+66410f705010aa	pshufd xmm2, [r8+0x10], 170	sse2	int
+c5f970c1aa	vpshufd xmm0, xmm1, 170	avx	int
+c5fd70c1aa	vpshufd ymm0, ymm1, 170	avx2	int
+0fc6c1aa	shufps xmm0, xmm1, 170	sse	int
+c5f4c6c2aa	vshufps ymm0, ymm1, ymm2, 170	avx	int
+c5f0c6c2aa	vshufps xmm0, xmm1, xmm2, 170	avx	int
+660f70c139	pshufd xmm0, xmm1, 57	sse2	int
+66410f70501039	pshufd xmm2, [r8+0x10], 57	sse2	int
+c5f970c139	vpshufd xmm0, xmm1, 57	avx	int
+c5fd70c139	vpshufd ymm0, ymm1, 57	avx2	int
+0fc6c139	shufps xmm0, xmm1, 57	sse	int
+c5f4c6c239	vshufps ymm0, ymm1, ymm2, 57	avx	int
+c5f0c6c239	vshufps xmm0, xmm1, xmm2, 57	avx	int
+660fc6c100	shufpd xmm0, xmm1, 0	sse2	int
+c5f5c6c200	vshufpd ymm0, ymm1, ymm2, 0	avx	int
+c4e3fd00c11b	vpermq ymm0, ymm1, 27	avx2	int
+c4e3fd01c1e4	vpermpd ymm0, ymm1, 228	avx2	int
+660fc6c101	shufpd xmm0, xmm1, 1	sse2	int
+c5f5c6c201	vshufpd ymm0, ymm1, ymm2, 1	avx	int
+c4e3fd00c14e	vpermq ymm0, ymm1, 78	avx2	int
+c4e3fd01c1a5	vpermpd ymm0, ymm1, 165	avx2	int
+660fc6c102	shufpd xmm0, xmm1, 2	sse2	int
+c5f5c6c202	vshufpd ymm0, ymm1, ymm2, 2	avx	int
+c4e3fd00c1b1	vpermq ymm0, ymm1, 177	avx2	int
+c4e3fd01c166	vpermpd ymm0, ymm1, 102	avx2	int
+660fc6c103	shufpd xmm0, xmm1, 3	sse2	int
+c5f5c6c203	vshufpd ymm0, ymm1, ymm2, 3	avx	int
+c4e3fd00c1e4	vpermq ymm0, ymm1, 228	avx2	int
+c4e3fd01c127	vpermpd ymm0, ymm1, 39	avx2	int
+660f3a0fc100	palignr xmm0, xmm1, 0	ssse3	int
+c4e3750fc200	vpalignr ymm0, ymm1, ymm2, 0	avx2	int
+660f3a0fc103	palignr xmm0, xmm1, 3	ssse3	int
+c4e3750fc203	vpalignr ymm0, ymm1, ymm2, 3	avx2	int
+660f3a0fc108	palignr xmm0, xmm1, 8	ssse3	int
+c4e3750fc208	vpalignr ymm0, ymm1, ymm2, 8	avx2	int
+660f3a0fc10f	palignr xmm0, xmm1, 15	ssse3	int
+c4e3750fc20f	vpalignr ymm0, ymm1, ymm2, 15	avx2	int
+660f3a0fc111	palignr xmm0, xmm1, 17	ssse3	int
+c4e3750fc211	vpalignr ymm0, ymm1, ymm2, 17	avx2	int
+660f3a0fc11f	palignr xmm0, xmm1, 31	ssse3	int
+c4e3750fc21f	vpalignr ymm0, ymm1, ymm2, 31	avx2	int
+660f3a0fc128	palignr xmm0, xmm1, 40	ssse3	int
+c4e3750fc228	vpalignr ymm0, ymm1, ymm2, 40	avx2	int
+660f73f800	pslldq xmm0, 0	sse2	int
+660f73d800	psrldq xmm0, 0	sse2	int
+c5fd73f900	vpslldq ymm0, ymm1, 0	avx2	int
+c5fd73d900	vpsrldq ymm0, ymm1, 0	avx2	int
+660f73f801	pslldq xmm0, 1	sse2	int
+660f73d801	psrldq xmm0, 1	sse2	int
+c5fd73f901	vpslldq ymm0, ymm1, 1	avx2	int
+c5fd73d901	vpsrldq ymm0, ymm1, 1	avx2	int
+660f73f805	pslldq xmm0, 5	sse2	int
+660f73d805	psrldq xmm0, 5	sse2	int
+c5fd73f905	vpslldq ymm0, ymm1, 5	avx2	int
+c5fd73d905	vpsrldq ymm0, ymm1, 5	avx2	int
+660f73f808	pslldq xmm0, 8	sse2	int
+660f73d808	psrldq xmm0, 8	sse2	int
+c5fd73f908	vpslldq ymm0, ymm1, 8	avx2	int
+c5fd73d908	vpsrldq ymm0, ymm1, 8	avx2	int
+660f73f80f	pslldq xmm0, 15	sse2	int
+660f73d80f	psrldq xmm0, 15	sse2	int
+c5fd73f90f	vpslldq ymm0, ymm1, 15	avx2	int
+c5fd73d90f	vpsrldq ymm0, ymm1, 15	avx2	int
+660f73f810	pslldq xmm0, 16	sse2	int
+660f73d810	psrldq xmm0, 16	sse2	int
+c5fd73f910	vpslldq ymm0, ymm1, 16	avx2	int
+c5fd73d910	vpsrldq ymm0, ymm1, 16	avx2	int
+660f73f814	pslldq xmm0, 20	sse2	int
+660f73d814	psrldq xmm0, 20	sse2	int
+c5fd73f914	vpslldq ymm0, ymm1, 20	avx2	int
+c5fd73d914	vpsrldq ymm0, ymm1, 20	avx2	int
+660f71f100	psllw xmm1, 0	sse2	int
+c5fd71f100	vpsllw ymm0, ymm1, 0	avx2	int
+660f71f101	psllw xmm1, 1	sse2	int
+c5fd71f101	vpsllw ymm0, ymm1, 1	avx2	int
+c5f971f101	vpsllw xmm0, xmm1, 1	avx	int
+660f71f107	psllw xmm1, 7	sse2	int
+c5fd71f107	vpsllw ymm0, ymm1, 7	avx2	int
+660f71f10f	psllw xmm1, 15	sse2	int
+c5fd71f10f	vpsllw ymm0, ymm1, 15	avx2	int
+660f71f110	psllw xmm1, 16	sse2	int
+c5fd71f110	vpsllw ymm0, ymm1, 16	avx2	int
+660f71f11f	psllw xmm1, 31	sse2	int
+c5fd71f11f	vpsllw ymm0, ymm1, 31	avx2	int
+660f71f120	psllw xmm1, 32	sse2	int
+c5fd71f120	vpsllw ymm0, ymm1, 32	avx2	int
+660f71f13f	psllw xmm1, 63	sse2	int
+c5fd71f13f	vpsllw ymm0, ymm1, 63	avx2	int
+660f71f140	psllw xmm1, 64	sse2	int
+c5fd71f140	vpsllw ymm0, ymm1, 64	avx2	int
+660f71f1c8	psllw xmm1, 200	sse2	int
+c5fd71f1c8	vpsllw ymm0, ymm1, 200	avx2	int
+660f72f100	pslld xmm1, 0	sse2	int
+c5fd72f100	vpslld ymm0, ymm1, 0	avx2	int
+660f72f101	pslld xmm1, 1	sse2	int
+c5fd72f101	vpslld ymm0, ymm1, 1	avx2	int
+c5f972f101	vpslld xmm0, xmm1, 1	avx	int
+660f72f107	pslld xmm1, 7	sse2	int
+c5fd72f107	vpslld ymm0, ymm1, 7	avx2	int
+660f72f10f	pslld xmm1, 15	sse2	int
+c5fd72f10f	vpslld ymm0, ymm1, 15	avx2	int
+660f72f110	pslld xmm1, 16	sse2	int
+c5fd72f110	vpslld ymm0, ymm1, 16	avx2	int
+660f72f11f	pslld xmm1, 31	sse2	int
+c5fd72f11f	vpslld ymm0, ymm1, 31	avx2	int
+660f72f120	pslld xmm1, 32	sse2	int
+c5fd72f120	vpslld ymm0, ymm1, 32	avx2	int
+660f72f13f	pslld xmm1, 63	sse2	int
+c5fd72f13f	vpslld ymm0, ymm1, 63	avx2	int
+660f72f140	pslld xmm1, 64	sse2	int
+c5fd72f140	vpslld ymm0, ymm1, 64	avx2	int
+660f72f1c8	pslld xmm1, 200	sse2	int
+c5fd72f1c8	vpslld ymm0, ymm1, 200	avx2	int
+660f73f100	psllq xmm1, 0	sse2	int
+c5fd73f100	vpsllq ymm0, ymm1, 0	avx2	int
+660f73f101	psllq xmm1, 1	sse2	int
+c5fd73f101	vpsllq ymm0, ymm1, 1	avx2	int
+c5f973f101	vpsllq xmm0, xmm1, 1	avx	int
+660f73f107	psllq xmm1, 7	sse2	int
+c5fd73f107	vpsllq ymm0, ymm1, 7	avx2	int
+660f73f10f	psllq xmm1, 15	sse2	int
+c5fd73f10f	vpsllq ymm0, ymm1, 15	avx2	int
+660f73f110	psllq xmm1, 16	sse2	int
+c5fd73f110	vpsllq ymm0, ymm1, 16	avx2	int
+660f73f11f	psllq xmm1, 31	sse2	int
+c5fd73f11f	vpsllq ymm0, ymm1, 31	avx2	int
+660f73f120	psllq xmm1, 32	sse2	int
+c5fd73f120	vpsllq ymm0, ymm1, 32	avx2	int
+660f73f13f	psllq xmm1, 63	sse2	int
+c5fd73f13f	vpsllq ymm0, ymm1, 63	avx2	int
+660f73f140	psllq xmm1, 64	sse2	int
+c5fd73f140	vpsllq ymm0, ymm1, 64	avx2	int
+660f73f1c8	psllq xmm1, 200	sse2	int
+c5fd73f1c8	vpsllq ymm0, ymm1, 200	avx2	int
+660f71d100	psrlw xmm1, 0	sse2	int
+c5fd71d100	vpsrlw ymm0, ymm1, 0	avx2	int
+660f71d101	psrlw xmm1, 1	sse2	int
+c5fd71d101	vpsrlw ymm0, ymm1, 1	avx2	int
+c5f971d101	vpsrlw xmm0, xmm1, 1	avx	int
+660f71d107	psrlw xmm1, 7	sse2	int
+c5fd71d107	vpsrlw ymm0, ymm1, 7	avx2	int
+660f71d10f	psrlw xmm1, 15	sse2	int
+c5fd71d10f	vpsrlw ymm0, ymm1, 15	avx2	int
+660f71d110	psrlw xmm1, 16	sse2	int
+c5fd71d110	vpsrlw ymm0, ymm1, 16	avx2	int
+660f71d11f	psrlw xmm1, 31	sse2	int
+c5fd71d11f	vpsrlw ymm0, ymm1, 31	avx2	int
+660f71d120	psrlw xmm1, 32	sse2	int
+c5fd71d120	vpsrlw ymm0, ymm1, 32	avx2	int
+660f71d13f	psrlw xmm1, 63	sse2	int
+c5fd71d13f	vpsrlw ymm0, ymm1, 63	avx2	int
+660f71d140	psrlw xmm1, 64	sse2	int
+c5fd71d140	vpsrlw ymm0, ymm1, 64	avx2	int
+660f71d1c8	psrlw xmm1, 200	sse2	int
+c5fd71d1c8	vpsrlw ymm0, ymm1, 200	avx2	int
+660f72d100	psrld xmm1, 0	sse2	int
+c5fd72d100	vpsrld ymm0, ymm1, 0	avx2	int
+660f72d101	psrld xmm1, 1	sse2	int
+c5fd72d101	vpsrld ymm0, ymm1, 1	avx2	int
+c5f972d101	vpsrld xmm0, xmm1, 1	avx	int
+660f72d107	psrld xmm1, 7	sse2	int
+c5fd72d107	vpsrld ymm0, ymm1, 7	avx2	int
+660f72d10f	psrld xmm1, 15	sse2	int
+c5fd72d10f	vpsrld ymm0, ymm1, 15	avx2	int
+660f72d110	psrld xmm1, 16	sse2	int
+c5fd72d110	vpsrld ymm0, ymm1, 16	avx2	int
+660f72d11f	psrld xmm1, 31	sse2	int
+c5fd72d11f	vpsrld ymm0, ymm1, 31	avx2	int
+660f72d120	psrld xmm1, 32	sse2	int
+c5fd72d120	vpsrld ymm0, ymm1, 32	avx2	int
+660f72d13f	psrld xmm1, 63	sse2	int
+c5fd72d13f	vpsrld ymm0, ymm1, 63	avx2	int
+660f72d140	psrld xmm1, 64	sse2	int
+c5fd72d140	vpsrld ymm0, ymm1, 64	avx2	int
+660f72d1c8	psrld xmm1, 200	sse2	int
+c5fd72d1c8	vpsrld ymm0, ymm1, 200	avx2	int
+660f73d100	psrlq xmm1, 0	sse2	int
+c5fd73d100	vpsrlq ymm0, ymm1, 0	avx2	int
+660f73d101	psrlq xmm1, 1	sse2	int
+c5fd73d101	vpsrlq ymm0, ymm1, 1	avx2	int
+c5f973d101	vpsrlq xmm0, xmm1, 1	avx	int
+660f73d107	psrlq xmm1, 7	sse2	int
+c5fd73d107	vpsrlq ymm0, ymm1, 7	avx2	int
+660f73d10f	psrlq xmm1, 15	sse2	int
+c5fd73d10f	vpsrlq ymm0, ymm1, 15	avx2	int
+660f73d110	psrlq xmm1, 16	sse2	int
+c5fd73d110	vpsrlq ymm0, ymm1, 16	avx2	int
+660f73d11f	psrlq xmm1, 31	sse2	int
+c5fd73d11f	vpsrlq ymm0, ymm1, 31	avx2	int
+660f73d120	psrlq xmm1, 32	sse2	int
+c5fd73d120	vpsrlq ymm0, ymm1, 32	avx2	int
+660f73d13f	psrlq xmm1, 63	sse2	int
+c5fd73d13f	vpsrlq ymm0, ymm1, 63	avx2	int
+660f73d140	psrlq xmm1, 64	sse2	int
+c5fd73d140	vpsrlq ymm0, ymm1, 64	avx2	int
+660f73d1c8	psrlq xmm1, 200	sse2	int
+c5fd73d1c8	vpsrlq ymm0, ymm1, 200	avx2	int
+660f71e100	psraw xmm1, 0	sse2	int
+c5fd71e100	vpsraw ymm0, ymm1, 0	avx2	int
+660f71e101	psraw xmm1, 1	sse2	int
+c5fd71e101	vpsraw ymm0, ymm1, 1	avx2	int
+c5f971e101	vpsraw xmm0, xmm1, 1	avx	int
+660f71e107	psraw xmm1, 7	sse2	int
+c5fd71e107	vpsraw ymm0, ymm1, 7	avx2	int
+660f71e10f	psraw xmm1, 15	sse2	int
+c5fd71e10f	vpsraw ymm0, ymm1, 15	avx2	int
+660f71e110	psraw xmm1, 16	sse2	int
+c5fd71e110	vpsraw ymm0, ymm1, 16	avx2	int
+660f71e11f	psraw xmm1, 31	sse2	int
+c5fd71e11f	vpsraw ymm0, ymm1, 31	avx2	int
+660f71e120	psraw xmm1, 32	sse2	int
+c5fd71e120	vpsraw ymm0, ymm1, 32	avx2	int
+660f71e13f	psraw xmm1, 63	sse2	int
+c5fd71e13f	vpsraw ymm0, ymm1, 63	avx2	int
+660f71e140	psraw xmm1, 64	sse2	int
+c5fd71e140	vpsraw ymm0, ymm1, 64	avx2	int
+660f71e1c8	psraw xmm1, 200	sse2	int
+c5fd71e1c8	vpsraw ymm0, ymm1, 200	avx2	int
+660f72e100	psrad xmm1, 0	sse2	int
+c5fd72e100	vpsrad ymm0, ymm1, 0	avx2	int
+660f72e101	psrad xmm1, 1	sse2	int
+c5fd72e101	vpsrad ymm0, ymm1, 1	avx2	int
+c5f972e101	vpsrad xmm0, xmm1, 1	avx	int
+660f72e107	psrad xmm1, 7	sse2	int
+c5fd72e107	vpsrad ymm0, ymm1, 7	avx2	int
+660f72e10f	psrad xmm1, 15	sse2	int
+c5fd72e10f	vpsrad ymm0, ymm1, 15	avx2	int
+660f72e110	psrad xmm1, 16	sse2	int
+c5fd72e110	vpsrad ymm0, ymm1, 16	avx2	int
+660f72e11f	psrad xmm1, 31	sse2	int
+c5fd72e11f	vpsrad ymm0, ymm1, 31	avx2	int
+660f72e120	psrad xmm1, 32	sse2	int
+c5fd72e120	vpsrad ymm0, ymm1, 32	avx2	int
+660f72e13f	psrad xmm1, 63	sse2	int
+c5fd72e13f	vpsrad ymm0, ymm1, 63	avx2	int
+660f72e140	psrad xmm1, 64	sse2	int
+c5fd72e140	vpsrad ymm0, ymm1, 64	avx2	int
+660f72e1c8	psrad xmm1, 200	sse2	int
+c5fd72e1c8	vpsrad ymm0, ymm1, 200	avx2	int
+0f28c1	movaps xmm0, xmm1	sse2	int
+410f285010	movaps xmm2, [r8+0x10]	sse2	int
+410f295820	movaps [r8+0x20], xmm3	sse2	int
+c5f828c1	vmovaps xmm0, xmm1	avx	int
+c5fc28c1	vmovaps ymm0, ymm1	avx	int
+c4c17c285020	vmovaps ymm2, [r8+0x20]	avx	int
+c4c17c2918	vmovaps [r8], ymm3	avx	int
+c4c178285010	vmovaps xmm2, [r8+0x10]	avx	int
+0f10c1	movups xmm0, xmm1	sse2	int
+410f105010	movups xmm2, [r8+0x10]	sse2	int
+410f115820	movups [r8+0x20], xmm3	sse2	int
+c5f810c1	vmovups xmm0, xmm1	avx	int
+c5fc10c1	vmovups ymm0, ymm1	avx	int
+c4c17c105020	vmovups ymm2, [r8+0x20]	avx	int
+c4c17c1118	vmovups [r8], ymm3	avx	int
+c4c178105010	vmovups xmm2, [r8+0x10]	avx	int
+660f6fc1	movdqa xmm0, xmm1	sse2	int
+66410f6f5010	movdqa xmm2, [r8+0x10]	sse2	int
+66410f7f5820	movdqa [r8+0x20], xmm3	sse2	int
+c5f96fc1	vmovdqa xmm0, xmm1	avx	int
+c5fd6fc1	vmovdqa ymm0, ymm1	avx	int
+c4c17d6f5020	vmovdqa ymm2, [r8+0x20]	avx	int
+c4c17d7f18	vmovdqa [r8], ymm3	avx	int
+c4c1796f5010	vmovdqa xmm2, [r8+0x10]	avx	int
+f30f6fc1	movdqu xmm0, xmm1	sse2	int
+f3410f6f5010	movdqu xmm2, [r8+0x10]	sse2	int
+f3410f7f5820	movdqu [r8+0x20], xmm3	sse2	int
+c5fa6fc1	vmovdqu xmm0, xmm1	avx	int
+c5fe6fc1	vmovdqu ymm0, ymm1	avx	int
+c4c17e6f5020	vmovdqu ymm2, [r8+0x20]	avx	int
+c4c17e7f18	vmovdqu [r8], ymm3	avx	int
+c4c17a6f5010	vmovdqu xmm2, [r8+0x10]	avx	int
+660f28c1	movapd xmm0, xmm1	sse2	int
+66410f285010	movapd xmm2, [r8+0x10]	sse2	int
+66410f295820	movapd [r8+0x20], xmm3	sse2	int
+c5f928c1	vmovapd xmm0, xmm1	avx	int
+c5fd28c1	vmovapd ymm0, ymm1	avx	int
+c4c17d285020	vmovapd ymm2, [r8+0x20]	avx	int
+c4c17d2918	vmovapd [r8], ymm3	avx	int
+c4c179285010	vmovapd xmm2, [r8+0x10]	avx	int
+660f10c1	movupd xmm0, xmm1	sse2	int
+66410f105010	movupd xmm2, [r8+0x10]	sse2	int
+66410f115820	movupd [r8+0x20], xmm3	sse2	int
+c5f910c1	vmovupd xmm0, xmm1	avx	int
+c5fd10c1	vmovupd ymm0, ymm1	avx	int
+c4c17d105020	vmovupd ymm2, [r8+0x20]	avx	int
+c4c17d1118	vmovupd [r8], ymm3	avx	int
+c4c179105010	vmovupd xmm2, [r8+0x10]	avx	int
+660f6ec0	movd xmm0, eax	sse2	int
+660f7ec8	movd eax, xmm1	sse2	int
+66480f6ec0	movq xmm0, rax	sse2	int
+66480f7ed2	movq rdx, xmm2	sse2	int
+c5f96ec0	vmovd xmm0, eax	avx	int
+c4e1f96ec9	vmovq xmm1, rcx	avx	int
+c4e1f97ed8	vmovq rax, xmm3	avx	int
+66410f6e00	movd xmm0, [r8]	sse2	int
+66410f7e4808	movd [r8+8], xmm1	sse2	int
+f3410f7e4008	movq xmm0, [r8+8]	sse2	int
+0f50c1	movmskps eax, xmm1	sse2	int
+c5f850c1	vmovmskps eax, xmm1	avx	int
+c5fc50d2	vmovmskps edx, ymm2	avx	int
+660f50c1	movmskpd eax, xmm1	sse2	int
+c5f950c1	vmovmskpd eax, xmm1	avx	int
+c5fd50d2	vmovmskpd edx, ymm2	avx	int
+660fd7c1	pmovmskb eax, xmm1	sse2	int
+c5f9d7c1	vpmovmskb eax, xmm1	avx	int
+c5fdd7d2	vpmovmskb edx, ymm2	avx2	int
+0f12c1	movhlps xmm0, xmm1	sse	int
+0f16c1	movlhps xmm0, xmm1	sse	int
+c5f012c2	vmovhlps xmm0, xmm1, xmm2	avx	int
+c5f016c2	vmovlhps xmm0, xmm1, xmm2	avx	int
+c4e27d18c1	vbroadcastss ymm0, xmm1	avx2	int
+c4e27918c1	vbroadcastss xmm0, xmm1	avx2	int
+c4c27d185010	vbroadcastss ymm2, [r8+0x10]	avx	int
+c4e27d19c1	vbroadcastsd ymm0, xmm1	avx2	int
+c4c27d195010	vbroadcastsd ymm2, [r8+0x10]	avx	int
+c4e27978c1	vpbroadcastb xmm0, xmm1	avx2	int
+c4e27d78c1	vpbroadcastb ymm0, xmm1	avx2	int
+c4c27d785010	vpbroadcastb ymm2, [r8+0x10]	avx2	int
+c4c279785010	vpbroadcastb xmm2, [r8+0x10]	avx2	int
+c4e27979c1	vpbroadcastw xmm0, xmm1	avx2	int
+c4e27d79c1	vpbroadcastw ymm0, xmm1	avx2	int
+c4c27d795010	vpbroadcastw ymm2, [r8+0x10]	avx2	int
+c4c279795010	vpbroadcastw xmm2, [r8+0x10]	avx2	int
+c4e27958c1	vpbroadcastd xmm0, xmm1	avx2	int
+c4e27d58c1	vpbroadcastd ymm0, xmm1	avx2	int
+c4c27d585010	vpbroadcastd ymm2, [r8+0x10]	avx2	int
+c4c279585010	vpbroadcastd xmm2, [r8+0x10]	avx2	int
+c4e27959c1	vpbroadcastq xmm0, xmm1	avx2	int
+c4e27d59c1	vpbroadcastq ymm0, xmm1	avx2	int
+c4c27d595010	vpbroadcastq ymm2, [r8+0x10]	avx2	int
+c4c279595010	vpbroadcastq xmm2, [r8+0x10]	avx2	int
+c4e37d39c800	vextracti128 xmm0, ymm1, 0	avx2	int
+c4e37d19da00	vextractf128 xmm2, ymm3, 0	avx	int
+c4e37538c200	vinserti128 ymm0, ymm1, xmm2, 0	avx2	int
+c4e37518c200	vinsertf128 ymm0, ymm1, xmm2, 0	avx	int
+c4e37d39c801	vextracti128 xmm0, ymm1, 1	avx2	int
+c4e37d19da01	vextractf128 xmm2, ymm3, 1	avx	int
+c4e37538c201	vinserti128 ymm0, ymm1, xmm2, 1	avx2	int
+c4e37518c201	vinsertf128 ymm0, ymm1, xmm2, 1	avx	int
+c5f877	vzeroupper	avx	int
+c4e278f3c9	blsr eax, ecx	bmi1	int
+c4e220f3ca	blsr r11d, edx	bmi1	int
+c4e278f3d1	blsmsk eax, ecx	bmi1	int
+c4e220f3d2	blsmsk r11d, edx	bmi1	int
+c4e278f3d9	blsi eax, ecx	bmi1	int
+c4e220f3da	blsi r11d, edx	bmi1	int
+c4e270f2c2	andn eax, ecx, edx	bmi1	int
+c46278f2d9	andn r11d, eax, ecx	bmi1	int
+c4e268f5c1	bzhi eax, ecx, edx	bmi2	int
+c46270f5da	bzhi r11d, edx, ecx	bmi2	int
+c4e269f7c1	shlx eax, ecx, edx	bmi2	int
+c46271f7da	shlx r11d, edx, ecx	bmi2	int
+c4e26bf7c1	shrx eax, ecx, edx	bmi2	int
+c46273f7da	shrx r11d, edx, ecx	bmi2	int
+c4e26af7c1	sarx eax, ecx, edx	bmi2	int
+c46272f7da	sarx r11d, edx, ecx	bmi2	int
+c4e37bf0c100	rorx eax, ecx, 0	bmi2	int
+c4e37bf0c101	rorx eax, ecx, 1	bmi2	int
+c4e37bf0c10d	rorx eax, ecx, 13	bmi2	int
+c4e37bf0c11f	rorx eax, ecx, 31	bmi2	int
+c4e273f6c2	mulx eax, ecx, edx	bmi2	int
+c4627bf6d9	mulx r11d, eax, ecx	bmi2	int
+c4c278f308	blsr eax, dword [r8]	bmi1	int
+c4e2f8f3c9	blsr rax, rcx	bmi1	int
+c4e2a0f3ca	blsr r11, rdx	bmi1	int
+c4e2f8f3d1	blsmsk rax, rcx	bmi1	int
+c4e2a0f3d2	blsmsk r11, rdx	bmi1	int
+c4e2f8f3d9	blsi rax, rcx	bmi1	int
+c4e2a0f3da	blsi r11, rdx	bmi1	int
+c4e2f0f2c2	andn rax, rcx, rdx	bmi1	int
+c462f8f2d9	andn r11, rax, rcx	bmi1	int
+c4e2e8f5c1	bzhi rax, rcx, rdx	bmi2	int
+c462f0f5da	bzhi r11, rdx, rcx	bmi2	int
+c4e2e9f7c1	shlx rax, rcx, rdx	bmi2	int
+c462f1f7da	shlx r11, rdx, rcx	bmi2	int
+c4e2ebf7c1	shrx rax, rcx, rdx	bmi2	int
+c462f3f7da	shrx r11, rdx, rcx	bmi2	int
+c4e2eaf7c1	sarx rax, rcx, rdx	bmi2	int
+c462f2f7da	sarx r11, rdx, rcx	bmi2	int
+c4e3fbf0c100	rorx rax, rcx, 0	bmi2	int
+c4e3fbf0c101	rorx rax, rcx, 1	bmi2	int
+c4e3fbf0c10d	rorx rax, rcx, 13	bmi2	int
+c4e3fbf0c13f	rorx rax, rcx, 63	bmi2	int
+c4e2f3f6c2	mulx rax, rcx, rdx	bmi2	int
+c462fbf6d9	mulx r11, rax, rcx	bmi2	int
+c4c2f8f308	blsr rax, qword [r8]	bmi1	int

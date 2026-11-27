@@ -18,6 +18,9 @@
 //!   [`OpCode::Load`] / [`OpCode::Store`].
 //! * Constants use [`AddrSpace::Constant`] with the operand-appropriate size.
 
+mod vector;
+mod x87;
+
 use ghidrust_decode::Instruction;
 use ghidrust_ir::{AddrSpace, IrSequence, OpCode, PcodeOp, Varnode};
 
@@ -1316,6 +1319,13 @@ fn lift_body(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         if let Some(ops) = lift_imul_multi(ctx, &parts, addr, len) {
             return ops;
         }
+    }
+
+    if let Some(ops) = x87::try_lift(ctx, insn) {
+        return ops;
+    }
+    if let Some(ops) = vector::try_lift(ctx, insn) {
+        return ops;
     }
 
     match mnem {

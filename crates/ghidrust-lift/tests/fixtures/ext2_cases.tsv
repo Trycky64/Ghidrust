@@ -1,0 +1,222 @@
+#PRE	4989ca4d8d8280000000c4c17e6f02c4c17e6f4a20c4c17e6f5240c4c17e6f5a60498b82c0000000498b8ac8000000498b92d00000004d8b8ad80000004d8b9ae000000041ffb2e80000009d
+#SUF	9c418f82f0000000498982f800000049898a00010000498992080100004d898a100100004d899a18010000c4c17e7f02c4c17e7f4a20c4c17e7f5240c4c17e7f5a60c3
+660f38dcc1	aesenc xmm0, xmm1	aes	vec
+66410f38dc5010	aesenc xmm2, [r8+0x10]	aes	vec
+c4e271dcc2	vaesenc xmm0, xmm1, xmm2	aesavx	vec
+c4c271dc5820	vaesenc xmm3, xmm1, [r8+0x20]	aesavx	vec
+c4e275dcc2	vaesenc ymm0, ymm1, ymm2	vaes	vec
+c4c26ddc5820	vaesenc ymm3, ymm2, [r8+0x20]	vaes	vec
+660f38ddc1	aesenclast xmm0, xmm1	aes	vec
+66410f38dd5010	aesenclast xmm2, [r8+0x10]	aes	vec
+c4e271ddc2	vaesenclast xmm0, xmm1, xmm2	aesavx	vec
+c4c271dd5820	vaesenclast xmm3, xmm1, [r8+0x20]	aesavx	vec
+c4e275ddc2	vaesenclast ymm0, ymm1, ymm2	vaes	vec
+c4c26ddd5820	vaesenclast ymm3, ymm2, [r8+0x20]	vaes	vec
+660f38dec1	aesdec xmm0, xmm1	aes	vec
+66410f38de5010	aesdec xmm2, [r8+0x10]	aes	vec
+c4e271dec2	vaesdec xmm0, xmm1, xmm2	aesavx	vec
+c4c271de5820	vaesdec xmm3, xmm1, [r8+0x20]	aesavx	vec
+c4e275dec2	vaesdec ymm0, ymm1, ymm2	vaes	vec
+c4c26dde5820	vaesdec ymm3, ymm2, [r8+0x20]	vaes	vec
+660f38dfc1	aesdeclast xmm0, xmm1	aes	vec
+66410f38df5010	aesdeclast xmm2, [r8+0x10]	aes	vec
+c4e271dfc2	vaesdeclast xmm0, xmm1, xmm2	aesavx	vec
+c4c271df5820	vaesdeclast xmm3, xmm1, [r8+0x20]	aesavx	vec
+c4e275dfc2	vaesdeclast ymm0, ymm1, ymm2	vaes	vec
+c4c26ddf5820	vaesdeclast ymm3, ymm2, [r8+0x20]	vaes	vec
+660f38dbc1	aesimc xmm0, xmm1	aes	vec
+66410f38db10	aesimc xmm2, [r8]	aes	vec
+c4e279dbc1	vaesimc xmm0, xmm1	aesavx	vec
+660f3adfc100	aeskeygenassist xmm0, xmm1, 0	aes	vec
+66410f3adf501000	aeskeygenassist xmm2, [r8+0x10], 0	aes	vec
+c4e379dfc100	vaeskeygenassist xmm0, xmm1, 0	aesavx	vec
+660f3adfc101	aeskeygenassist xmm0, xmm1, 1	aes	vec
+66410f3adf501001	aeskeygenassist xmm2, [r8+0x10], 1	aes	vec
+c4e379dfc101	vaeskeygenassist xmm0, xmm1, 1	aesavx	vec
+660f3adfc11b	aeskeygenassist xmm0, xmm1, 27	aes	vec
+66410f3adf50101b	aeskeygenassist xmm2, [r8+0x10], 27	aes	vec
+c4e379dfc11b	vaeskeygenassist xmm0, xmm1, 27	aesavx	vec
+660f3adfc136	aeskeygenassist xmm0, xmm1, 54	aes	vec
+66410f3adf501036	aeskeygenassist xmm2, [r8+0x10], 54	aes	vec
+c4e379dfc136	vaeskeygenassist xmm0, xmm1, 54	aesavx	vec
+660f3adfc1ff	aeskeygenassist xmm0, xmm1, 255	aes	vec
+66410f3adf5010ff	aeskeygenassist xmm2, [r8+0x10], 255	aes	vec
+c4e379dfc1ff	vaeskeygenassist xmm0, xmm1, 255	aesavx	vec
+660f3a44c100	pclmulqdq xmm0, xmm1, 0	pclmul	vec
+66410f3a44501000	pclmulqdq xmm2, [r8+0x10], 0	pclmul	vec
+c4e37144c200	vpclmulqdq xmm0, xmm1, xmm2, 0	pclmulavx	vec
+c4e37544c200	vpclmulqdq ymm0, ymm1, ymm2, 0	vpclmul	vec
+c4c36d44582000	vpclmulqdq ymm3, ymm2, [r8+0x20], 0	vpclmul	vec
+660f3a44c101	pclmulqdq xmm0, xmm1, 1	pclmul	vec
+66410f3a44501001	pclmulqdq xmm2, [r8+0x10], 1	pclmul	vec
+c4e37144c201	vpclmulqdq xmm0, xmm1, xmm2, 1	pclmulavx	vec
+c4e37544c201	vpclmulqdq ymm0, ymm1, ymm2, 1	vpclmul	vec
+c4c36d44582001	vpclmulqdq ymm3, ymm2, [r8+0x20], 1	vpclmul	vec
+660f3a44c110	pclmulqdq xmm0, xmm1, 16	pclmul	vec
+66410f3a44501010	pclmulqdq xmm2, [r8+0x10], 16	pclmul	vec
+c4e37144c210	vpclmulqdq xmm0, xmm1, xmm2, 16	pclmulavx	vec
+c4e37544c210	vpclmulqdq ymm0, ymm1, ymm2, 16	vpclmul	vec
+c4c36d44582010	vpclmulqdq ymm3, ymm2, [r8+0x20], 16	vpclmul	vec
+660f3a44c111	pclmulqdq xmm0, xmm1, 17	pclmul	vec
+66410f3a44501011	pclmulqdq xmm2, [r8+0x10], 17	pclmul	vec
+c4e37144c211	vpclmulqdq xmm0, xmm1, xmm2, 17	pclmulavx	vec
+c4e37544c211	vpclmulqdq ymm0, ymm1, ymm2, 17	vpclmul	vec
+c4c36d44582011	vpclmulqdq ymm3, ymm2, [r8+0x20], 17	vpclmul	vec
+660f3a44c12a	pclmulqdq xmm0, xmm1, 42	pclmul	vec
+66410f3a4450102a	pclmulqdq xmm2, [r8+0x10], 42	pclmul	vec
+c4e37144c22a	vpclmulqdq xmm0, xmm1, xmm2, 42	pclmulavx	vec
+c4e37544c22a	vpclmulqdq ymm0, ymm1, ymm2, 42	vpclmul	vec
+c4c36d4458202a	vpclmulqdq ymm3, ymm2, [r8+0x20], 42	vpclmul	vec
+660f3a44c1ff	pclmulqdq xmm0, xmm1, 255	pclmul	vec
+66410f3a445010ff	pclmulqdq xmm2, [r8+0x10], 255	pclmul	vec
+c4e37144c2ff	vpclmulqdq xmm0, xmm1, xmm2, 255	pclmulavx	vec
+c4e37544c2ff	vpclmulqdq ymm0, ymm1, ymm2, 255	vpclmul	vec
+c4c36d445820ff	vpclmulqdq ymm3, ymm2, [r8+0x20], 255	vpclmul	vec
+660f3a44c100	pclmullqlqdq xmm0, xmm1	pclmul	vec
+660f3a44c101	pclmulhqlqdq xmm0, xmm1	pclmul	vec
+660f3a44c110	pclmullqhqdq xmm0, xmm1	pclmul	vec
+660f3a44c111	pclmulhqhqdq xmm0, xmm1	pclmul	vec
+0f3accc100	sha1rnds4 xmm0, xmm1, 0	sha	vec
+410f3acc501000	sha1rnds4 xmm2, [r8+0x10], 0	sha	vec
+0f3accc101	sha1rnds4 xmm0, xmm1, 1	sha	vec
+410f3acc501001	sha1rnds4 xmm2, [r8+0x10], 1	sha	vec
+0f3accc102	sha1rnds4 xmm0, xmm1, 2	sha	vec
+410f3acc501002	sha1rnds4 xmm2, [r8+0x10], 2	sha	vec
+0f3accc103	sha1rnds4 xmm0, xmm1, 3	sha	vec
+410f3acc501003	sha1rnds4 xmm2, [r8+0x10], 3	sha	vec
+0f38c8c1	sha1nexte xmm0, xmm1	sha	vec
+410f38c85820	sha1nexte xmm3, [r8+0x20]	sha	vec
+0f38c9c1	sha1msg1 xmm0, xmm1	sha	vec
+410f38c95820	sha1msg1 xmm3, [r8+0x20]	sha	vec
+0f38cac1	sha1msg2 xmm0, xmm1	sha	vec
+410f38ca5820	sha1msg2 xmm3, [r8+0x20]	sha	vec
+0f38ccc1	sha256msg1 xmm0, xmm1	sha	vec
+410f38cc5820	sha256msg1 xmm3, [r8+0x20]	sha	vec
+0f38cdc1	sha256msg2 xmm0, xmm1	sha	vec
+410f38cd5820	sha256msg2 xmm3, [r8+0x20]	sha	vec
+0f38cbca	sha256rnds2 xmm1, xmm2, xmm0	sha	vec
+410f38cb18	sha256rnds2 xmm3, [r8], xmm0	sha	vec
+660f3830c1	pmovzxbw xmm0, xmm1	sse4.1	vec
+66410f38305008	pmovzxbw xmm2, [r8+8]	sse4.1	vec
+c4e27930c1	vpmovzxbw xmm0, xmm1	avx	vec
+c4e27d30c1	vpmovzxbw ymm0, xmm1	avx2	vec
+c4c27d305808	vpmovzxbw ymm3, [r8+8]	avx2	vec
+660f3831c1	pmovzxbd xmm0, xmm1	sse4.1	vec
+66410f38315008	pmovzxbd xmm2, [r8+8]	sse4.1	vec
+c4e27931c1	vpmovzxbd xmm0, xmm1	avx	vec
+c4e27d31c1	vpmovzxbd ymm0, xmm1	avx2	vec
+c4c27d315808	vpmovzxbd ymm3, [r8+8]	avx2	vec
+660f3832c1	pmovzxbq xmm0, xmm1	sse4.1	vec
+66410f38325008	pmovzxbq xmm2, [r8+8]	sse4.1	vec
+c4e27932c1	vpmovzxbq xmm0, xmm1	avx	vec
+c4e27d32c1	vpmovzxbq ymm0, xmm1	avx2	vec
+c4c27d325808	vpmovzxbq ymm3, [r8+8]	avx2	vec
+660f3833c1	pmovzxwd xmm0, xmm1	sse4.1	vec
+66410f38335008	pmovzxwd xmm2, [r8+8]	sse4.1	vec
+c4e27933c1	vpmovzxwd xmm0, xmm1	avx	vec
+c4e27d33c1	vpmovzxwd ymm0, xmm1	avx2	vec
+c4c27d335808	vpmovzxwd ymm3, [r8+8]	avx2	vec
+660f3834c1	pmovzxwq xmm0, xmm1	sse4.1	vec
+66410f38345008	pmovzxwq xmm2, [r8+8]	sse4.1	vec
+c4e27934c1	vpmovzxwq xmm0, xmm1	avx	vec
+c4e27d34c1	vpmovzxwq ymm0, xmm1	avx2	vec
+c4c27d345808	vpmovzxwq ymm3, [r8+8]	avx2	vec
+660f3835c1	pmovzxdq xmm0, xmm1	sse4.1	vec
+66410f38355008	pmovzxdq xmm2, [r8+8]	sse4.1	vec
+c4e27935c1	vpmovzxdq xmm0, xmm1	avx	vec
+c4e27d35c1	vpmovzxdq ymm0, xmm1	avx2	vec
+c4c27d355808	vpmovzxdq ymm3, [r8+8]	avx2	vec
+660f3820c1	pmovsxbw xmm0, xmm1	sse4.1	vec
+66410f38205008	pmovsxbw xmm2, [r8+8]	sse4.1	vec
+c4e27920c1	vpmovsxbw xmm0, xmm1	avx	vec
+c4e27d20c1	vpmovsxbw ymm0, xmm1	avx2	vec
+c4c27d205808	vpmovsxbw ymm3, [r8+8]	avx2	vec
+660f3821c1	pmovsxbd xmm0, xmm1	sse4.1	vec
+66410f38215008	pmovsxbd xmm2, [r8+8]	sse4.1	vec
+c4e27921c1	vpmovsxbd xmm0, xmm1	avx	vec
+c4e27d21c1	vpmovsxbd ymm0, xmm1	avx2	vec
+c4c27d215808	vpmovsxbd ymm3, [r8+8]	avx2	vec
+660f3822c1	pmovsxbq xmm0, xmm1	sse4.1	vec
+66410f38225008	pmovsxbq xmm2, [r8+8]	sse4.1	vec
+c4e27922c1	vpmovsxbq xmm0, xmm1	avx	vec
+c4e27d22c1	vpmovsxbq ymm0, xmm1	avx2	vec
+c4c27d225808	vpmovsxbq ymm3, [r8+8]	avx2	vec
+660f3823c1	pmovsxwd xmm0, xmm1	sse4.1	vec
+66410f38235008	pmovsxwd xmm2, [r8+8]	sse4.1	vec
+c4e27923c1	vpmovsxwd xmm0, xmm1	avx	vec
+c4e27d23c1	vpmovsxwd ymm0, xmm1	avx2	vec
+c4c27d235808	vpmovsxwd ymm3, [r8+8]	avx2	vec
+660f3824c1	pmovsxwq xmm0, xmm1	sse4.1	vec
+66410f38245008	pmovsxwq xmm2, [r8+8]	sse4.1	vec
+c4e27924c1	vpmovsxwq xmm0, xmm1	avx	vec
+c4e27d24c1	vpmovsxwq ymm0, xmm1	avx2	vec
+c4c27d245808	vpmovsxwq ymm3, [r8+8]	avx2	vec
+660f3825c1	pmovsxdq xmm0, xmm1	sse4.1	vec
+66410f38255008	pmovsxdq xmm2, [r8+8]	sse4.1	vec
+c4e27925c1	vpmovsxdq xmm0, xmm1	avx	vec
+c4e27d25c1	vpmovsxdq ymm0, xmm1	avx2	vec
+c4c27d255808	vpmovsxdq ymm3, [r8+8]	avx2	vec
+c46270f2ca	andn r9d, ecx, edx	bmi1	bmi
+c44278f25808	andn r11d, eax, dword [r8+8]	bmi1	bmi
+c4e230f3c9	blsr r9d, ecx	bmi1	bmi
+c4c220f34808	blsr r11d, dword [r8+8]	bmi1	bmi
+c4e278f3c8	blsr eax, eax	bmi1	bmi
+c4e230f3d1	blsmsk r9d, ecx	bmi1	bmi
+c4c220f35008	blsmsk r11d, dword [r8+8]	bmi1	bmi
+c4e278f3d0	blsmsk eax, eax	bmi1	bmi
+c4e230f3d9	blsi r9d, ecx	bmi1	bmi
+c4c220f35808	blsi r11d, dword [r8+8]	bmi1	bmi
+c4e278f3d8	blsi eax, eax	bmi1	bmi
+c46268f7c9	bextr r9d, ecx, edx	bmi1	bmi
+c44278f718	bextr r11d, dword [r8], eax	bmi1	bmi
+c46268f5c9	bzhi r9d, ecx, edx	bmi2	bmi
+c44278f518	bzhi r11d, dword [r8], eax	bmi2	bmi
+c46273f5ca	pdep r9d, ecx, edx	bmi2	bmi
+c4427bf55808	pdep r11d, eax, dword [r8+8]	bmi2	bmi
+c46272f5ca	pext r9d, ecx, edx	bmi2	bmi
+c4427af55808	pext r11d, eax, dword [r8+8]	bmi2	bmi
+c46269f7c9	shlx r9d, ecx, edx	bmi2	bmi
+c44279f75808	shlx r11d, dword [r8+8], eax	bmi2	bmi
+c4626bf7c9	shrx r9d, ecx, edx	bmi2	bmi
+c4427bf75808	shrx r11d, dword [r8+8], eax	bmi2	bmi
+c4626af7c9	sarx r9d, ecx, edx	bmi2	bmi
+c4427af75808	sarx r11d, dword [r8+8], eax	bmi2	bmi
+c4637bf0c900	rorx r9d, ecx, 0	bmi2	bmi
+c4637bf0c901	rorx r9d, ecx, 1	bmi2	bmi
+c4637bf0c905	rorx r9d, ecx, 5	bmi2	bmi
+c4637bf0c91f	rorx r9d, ecx, 31	bmi2	bmi
+c4437bf0180d	rorx r11d, dword [r8], 13	bmi2	bmi
+c46223f6c9	mulx r9d, r11d, ecx	bmi2	bmi
+c4c223f600	mulx eax, r11d, dword [r8]	bmi2	bmi
+c462f0f2ca	andn r9, rcx, rdx	bmi1	bmi
+c442f8f25808	andn r11, rax, qword [r8+8]	bmi1	bmi
+c4e2b0f3c9	blsr r9, rcx	bmi1	bmi
+c4c2a0f34808	blsr r11, qword [r8+8]	bmi1	bmi
+c4e2f8f3c8	blsr rax, rax	bmi1	bmi
+c4e2b0f3d1	blsmsk r9, rcx	bmi1	bmi
+c4c2a0f35008	blsmsk r11, qword [r8+8]	bmi1	bmi
+c4e2f8f3d0	blsmsk rax, rax	bmi1	bmi
+c4e2b0f3d9	blsi r9, rcx	bmi1	bmi
+c4c2a0f35808	blsi r11, qword [r8+8]	bmi1	bmi
+c4e2f8f3d8	blsi rax, rax	bmi1	bmi
+c462e8f7c9	bextr r9, rcx, rdx	bmi1	bmi
+c442f8f718	bextr r11, qword [r8], rax	bmi1	bmi
+c462e8f5c9	bzhi r9, rcx, rdx	bmi2	bmi
+c442f8f518	bzhi r11, qword [r8], rax	bmi2	bmi
+c462f3f5ca	pdep r9, rcx, rdx	bmi2	bmi
+c442fbf55808	pdep r11, rax, qword [r8+8]	bmi2	bmi
+c462f2f5ca	pext r9, rcx, rdx	bmi2	bmi
+c442faf55808	pext r11, rax, qword [r8+8]	bmi2	bmi
+c462e9f7c9	shlx r9, rcx, rdx	bmi2	bmi
+c442f9f75808	shlx r11, qword [r8+8], rax	bmi2	bmi
+c462ebf7c9	shrx r9, rcx, rdx	bmi2	bmi
+c442fbf75808	shrx r11, qword [r8+8], rax	bmi2	bmi
+c462eaf7c9	sarx r9, rcx, rdx	bmi2	bmi
+c442faf75808	sarx r11, qword [r8+8], rax	bmi2	bmi
+c463fbf0c900	rorx r9, rcx, 0	bmi2	bmi
+c463fbf0c901	rorx r9, rcx, 1	bmi2	bmi
+c463fbf0c905	rorx r9, rcx, 5	bmi2	bmi
+c463fbf0c91f	rorx r9, rcx, 31	bmi2	bmi
+c443fbf0180d	rorx r11, qword [r8], 13	bmi2	bmi
+c462a3f6c9	mulx r9, r11, rcx	bmi2	bmi
+c4c2a3f600	mulx rax, r11, qword [r8]	bmi2	bmi
