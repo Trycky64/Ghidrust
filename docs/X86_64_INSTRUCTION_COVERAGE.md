@@ -35,3 +35,20 @@ The initial default-feature decomp build attempted the optional WGPU dependency 
 
 - [Intel 64 and IA-32 Architectures Software Developer's Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html), particularly Volume 1 flag definitions and Volume 2 instruction entries.
 - [AMD64 Architecture Programmer's Manual](https://docs.amd.com/api/khub/documents/68GKiN0gMEd6bMddsmhPwg/content), particularly Volume 3 instruction descriptions and encoding rules.
+
+## Scalar semantics validated against native execution (P1)
+
+Measured by `crates/ghidrust-lift/tests/native_diff.rs`: the same bytes are decoded, lifted, interpreted by a test machine and executed natively via `asm!` (Windows x86-64 only, baseline ISA, run under the memory guard). Compared: rax/rcx/rdx (full 64 bits, so parent-register preservation and 32-bit zero extension), the architecturally defined flags per instruction, and memory unchanged. Instructions that would raise #DE are never executed natively; the lifted IR must emit a taken `Trap` exactly when the reference predicate says #DE.
+
+| Instruction | Forms validated | Flags compared |
+| --- | --- | --- |
+| CMOVcc (16 cc) | r16/r32/r64 from reg and from [rsi] | all status flags unchanged |
+| SETcc (16 cc) | r/m8 = al | all unchanged, upper rax preserved |
+| MUL, IMUL (1 operand) | r8/16/32/64 and [rsi] | CF, OF |
+| DIV, IDIV | r8/16/32/64, [rsi] qword/dword; #DE for zero divisor and quotient overflow (incl. MIN/-1) | none (all undefined) |
+| IMUL (2 and 3 operand) | r16/32/64, [rsi], imm8/imm32 | CF, OF |
+| SHL, SHR, SAR | reg, imm8 counts below operand width, 8/16/32/64 | CF, SF, ZF, PF; OF at count 1 |
+| ROL, ROR, RCL, RCR | reg, imm8, 8/16/32/64 including counts equal to or above the width | CF; OF at count 1; SF/ZF/PF/AF unchanged |
+| CDQ, CQO | native compared | unchanged |
+
+Not done or not validated (no coverage claimed): shifts/rotates by CL or by 1 (D0/D1) and with memory destination; shift counts >= width for SHL/SHR/SAR (left unimplemented in IR); LAHF/SAHF (decoder rejects 0x9E/0x9F); PUSHF/POPF (lifter code exists, not differentially tested); AH/BH/CH/DH registers; FS/GS segment addressing; string instructions with REP and DF; 67h address-size prefix; CBW/CWDE/CDQE not natively compared; stores/side effects beyond "memory unchanged".

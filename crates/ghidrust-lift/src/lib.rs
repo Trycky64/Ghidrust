@@ -651,29 +651,9 @@ fn store_to(
     ops
 }
 
-/// Emit the six arithmetic status flags for the scalar ADD/SUB/logical
-/// operations. `lhs` and `rhs` must be snapshots taken before `result` is
-/// written (register operands otherwise alias the destination in SSA).
-fn lift_scalar_status_flags(
-    ctx: &mut LiftCtx,
-    lhs: Varnode,
-    rhs: Varnode,
-    result: Varnode,
-    opcode: OpCode,
-) -> Vec<PcodeOp> {
-    lift_scalar_status_flags_with_carry(ctx, lhs, rhs, result, opcode, None)
-}
-
-fn lift_scalar_status_flags_with_carry(
-    ctx: &mut LiftCtx,
-    lhs: Varnode,
-    rhs: Varnode,
-    result: Varnode,
-    opcode: OpCode,
-    carry_in: Option<Varnode>,
-) -> Vec<PcodeOp> {
-    let width = result.size;
-    let zero = Varnode::constant(0, width);
+fn zsp_ops(ctx: &mut LiftCtx, result: &Varnode) -> Vec<PcodeOp> {
+    let result = result.clone();
+    let zero = Varnode::constant(0, result.size);
     let mut ops = vec![
         PcodeOp::new(
             OpCode::IntEqual,
@@ -724,6 +704,33 @@ fn lift_scalar_status_flags_with_carry(
         Some(pf()),
         vec![low_bit, Varnode::constant(0, 1)],
     ));
+    ops
+}
+
+/// Emit the six arithmetic status flags for the scalar ADD/SUB/logical
+/// operations. `lhs` and `rhs` must be snapshots taken before `result` is
+/// written (register operands otherwise alias the destination in SSA).
+fn lift_scalar_status_flags(
+    ctx: &mut LiftCtx,
+    lhs: Varnode,
+    rhs: Varnode,
+    result: Varnode,
+    opcode: OpCode,
+) -> Vec<PcodeOp> {
+    lift_scalar_status_flags_with_carry(ctx, lhs, rhs, result, opcode, None)
+}
+
+fn lift_scalar_status_flags_with_carry(
+    ctx: &mut LiftCtx,
+    lhs: Varnode,
+    rhs: Varnode,
+    result: Varnode,
+    opcode: OpCode,
+    carry_in: Option<Varnode>,
+) -> Vec<PcodeOp> {
+    let width = result.size;
+    let zero = Varnode::constant(0, width);
+    let mut ops = zsp_ops(ctx, &result);
 
     let logical = matches!(opcode, OpCode::IntAnd | OpCode::IntOr | OpCode::IntXor);
     if logical {
@@ -888,6 +895,12 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
     let addr = insn.address;
     let len = insn.length;
 
+    if mnem == "imul" && parts.len() >= 2 {
+        if let Some(ops) = lift_imul_multi(ctx, &parts, addr, len) {
+            return ops;
+        }
+    }
+
     match mnem {
         "nop" | "endbr64" | "endbr32" => {
             return vec![PcodeOp::new(OpCode::Nop, None, vec![]).with_note(mnem)];
@@ -905,7 +918,12 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
             let width = if mnem == "cqo" { 8 } else { 4 };
             let rax = X86Reg::Rax.as_varnode(width);
             let rdx = X86Reg::Rdx.as_varnode(width);
-            return vec![PcodeOp::new(OpCode::IntSExt, Some(rdx), vec![rax]).with_note(mnem)];
+            return vec![PcodeOp::new(
+                OpCode::IntSRight,
+                Some(rdx),
+                vec![rax, Varnode::constant(u64::from(width) * 8 - 1, 1)],
+            )
+            .with_note(mnem)];
         }
         "cwde" | "cdqe" | "cbw" => {
             let (src_w, dst_w) = match mnem {
@@ -1286,8 +1304,11 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         // conservatively update rax with the low half and drop rdx so
         // Stage-1 doesn't fabricate a phantom def.
         "imul" | "mul" | "idiv" | "div" if parts.len() == 1 => {
+            if let Some(ops) = lift_muldiv(ctx, mnem, parts[0], addr, len) {
+                return ops;
+            }
             return vec![PcodeOp::unimplemented(format!(
-                "{mnem} {}: implicit double-width result and flags are not modeled",
+                "{mnem} {}: unsupported operand form",
                 insn.operands
             ))];
         }
@@ -1300,8 +1321,11 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         // simple with a Copy + Unimplemented "predicated" note so DCE can
         // still walk it. 's real MULTIEQUAL is a follow-up.
         m if is_cmov(m) => {
+            if let Some(ops) = lift_cmov(ctx, m, &parts, addr, len) {
+                return ops;
+            }
             return vec![PcodeOp::unimplemented(format!(
-                "{m} {}: conditional destination semantics are not modeled",
+                "{m} {}: unsupported operand form",
                 insn.operands
             ))];
         }
@@ -1769,6 +1793,546 @@ fn fetch_operand(
     None
 }
 
+fn lift_cmov(
+    ctx: &mut LiftCtx,
+    mnem: &str,
+    parts: &[&str],
+    addr: u64,
+    len: u8,
+) -> Option<Vec<PcodeOp>> {
+    if parts.len() != 2 || parse_imm(parts[1]).is_some() {
+        return None;
+    }
+    let (d, dsz) = parse_reg(parts[0])?;
+    if dsz == 1 {
+        return None;
+    }
+    let (src, ssz, mut ops) = fetch_operand(ctx, parts[1], addr, len)?;
+    if ssz != dsz {
+        return None;
+    }
+    let (cond_ops, cond) = jcc_condition(&format!("j{}", &mnem[4..]), &mut ctx.unique_id);
+    ops.extend(cond_ops);
+    let dst = d.as_varnode(dsz);
+    let wide = ctx.take_unique(dsz);
+    let mask = ctx.take_unique(dsz);
+    let inv = ctx.take_unique(dsz);
+    let keep_src = ctx.take_unique(dsz);
+    let keep_dst = ctx.take_unique(dsz);
+    ops.push(PcodeOp::new(
+        OpCode::IntZExt,
+        Some(wide.clone()),
+        vec![cond],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntNegate,
+        Some(mask.clone()),
+        vec![wide],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntNot,
+        Some(inv.clone()),
+        vec![mask.clone()],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntAnd,
+        Some(keep_src.clone()),
+        vec![src, mask],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntAnd,
+        Some(keep_dst.clone()),
+        vec![dst.clone(), inv],
+    ));
+    ops.push(
+        PcodeOp::new(OpCode::IntOr, Some(dst), vec![keep_src, keep_dst])
+            .with_note(format!("{mnem} {}", parts.join(", "))),
+    );
+    Some(ops)
+}
+
+fn lift_imul_multi(ctx: &mut LiftCtx, parts: &[&str], addr: u64, len: u8) -> Option<Vec<PcodeOp>> {
+    let (d, dsz) = parse_reg(parts.first()?)?;
+    if !matches!(dsz, 2 | 4 | 8) {
+        return None;
+    }
+    let (a, b, mut ops) = match parts.len() {
+        2 => {
+            if let Some(imm) = parse_imm(parts[1]) {
+                (d.as_varnode(dsz), Varnode::constant(imm, dsz), Vec::new())
+            } else {
+                let (v, sz, o) = fetch_operand(ctx, parts[1], addr, len)?;
+                if sz != dsz {
+                    return None;
+                }
+                (d.as_varnode(dsz), v, o)
+            }
+        }
+        3 => {
+            let imm = parse_imm(parts[2])?;
+            if parse_imm(parts[1]).is_some() {
+                return None;
+            }
+            let (v, sz, o) = fetch_operand(ctx, parts[1], addr, len)?;
+            if sz != dsz {
+                return None;
+            }
+            (v, Varnode::constant(imm, dsz), o)
+        }
+        _ => return None,
+    };
+    let wide = dsz * 2;
+    let aw = ctx.take_unique(wide);
+    let bw = ctx.take_unique(wide);
+    let prod = ctx.take_unique(wide);
+    let lo = ctx.take_unique(dsz);
+    let lo_ext = ctx.take_unique(wide);
+    let lost = ctx.take_unique(1);
+    ops.push(PcodeOp::new(OpCode::IntSExt, Some(aw.clone()), vec![a]));
+    ops.push(PcodeOp::new(OpCode::IntSExt, Some(bw.clone()), vec![b]));
+    ops.push(PcodeOp::new(
+        OpCode::IntMult,
+        Some(prod.clone()),
+        vec![aw, bw],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::Subpiece,
+        Some(lo.clone()),
+        vec![prod.clone(), Varnode::constant(0, 1)],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntSExt,
+        Some(lo_ext.clone()),
+        vec![lo.clone()],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntNotEqual,
+        Some(lost.clone()),
+        vec![prod, lo_ext],
+    ));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![lost.clone()]));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![lost]));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(d.as_varnode(dsz)), vec![lo]).with_note("imul"));
+    Some(ops)
+}
+
+fn lift_muldiv(
+    ctx: &mut LiftCtx,
+    mnem: &str,
+    operand: &str,
+    addr: u64,
+    len: u8,
+) -> Option<Vec<PcodeOp>> {
+    if parse_imm(operand).is_some() {
+        return None;
+    }
+    let (src, sz, mut ops) = fetch_operand(ctx, operand, addr, len)?;
+    if !matches!(sz, 1 | 2 | 4 | 8) {
+        return None;
+    }
+    let wide = sz * 2;
+    let signed = mnem == "imul" || mnem == "idiv";
+    let ext = if signed {
+        OpCode::IntSExt
+    } else {
+        OpCode::IntZExt
+    };
+    let rax = X86Reg::Rax.as_varnode(sz);
+    let rdx = X86Reg::Rdx.as_varnode(sz);
+    let ax = Varnode::register(X86Reg::Rax as u64, 2);
+    let note = format!("{mnem} {operand}");
+    if mnem == "mul" || mnem == "imul" {
+        let a = ctx.take_unique(wide);
+        let b = ctx.take_unique(wide);
+        let prod = ctx.take_unique(wide);
+        let lo = ctx.take_unique(sz);
+        let hi = ctx.take_unique(sz);
+        let lost = ctx.take_unique(1);
+        ops.push(PcodeOp::new(ext, Some(a.clone()), vec![rax.clone()]));
+        ops.push(PcodeOp::new(ext, Some(b.clone()), vec![src]));
+        ops.push(PcodeOp::new(
+            OpCode::IntMult,
+            Some(prod.clone()),
+            vec![a, b],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::Subpiece,
+            Some(lo.clone()),
+            vec![prod.clone(), Varnode::constant(0, 1)],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::Subpiece,
+            Some(hi.clone()),
+            vec![prod.clone(), Varnode::constant(sz as u64, 1)],
+        ));
+        if signed {
+            let lo_ext = ctx.take_unique(wide);
+            ops.push(PcodeOp::new(
+                OpCode::IntSExt,
+                Some(lo_ext.clone()),
+                vec![lo.clone()],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntNotEqual,
+                Some(lost.clone()),
+                vec![prod.clone(), lo_ext],
+            ));
+        } else {
+            ops.push(PcodeOp::new(
+                OpCode::IntNotEqual,
+                Some(lost.clone()),
+                vec![hi.clone(), Varnode::constant(0, sz)],
+            ));
+        }
+        ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![lost.clone()]));
+        ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![lost]));
+        if sz == 1 {
+            ops.push(PcodeOp::new(OpCode::Copy, Some(ax), vec![prod]).with_note(note));
+        } else {
+            ops.push(PcodeOp::new(OpCode::Copy, Some(rdx), vec![hi]));
+            ops.push(PcodeOp::new(OpCode::Copy, Some(rax), vec![lo]).with_note(note));
+        }
+        return Some(ops);
+    }
+    let src_copy = src.clone();
+    let mut fault_min = Varnode::constant(0, 1);
+    let dividend = if sz == 1 {
+        ax.clone()
+    } else {
+        let p = ctx.take_unique(wide);
+        ops.push(PcodeOp::new(
+            OpCode::Piece,
+            Some(p.clone()),
+            vec![rdx.clone(), rax.clone()],
+        ));
+        p
+    };
+    let divisor = ctx.take_unique(wide);
+    let quot = ctx.take_unique(wide);
+    let rem = ctx.take_unique(wide);
+    let by_zero = ctx.take_unique(1);
+    let overflow = ctx.take_unique(1);
+    let fault = ctx.take_unique(1);
+    let (qop, rop) = if signed {
+        (OpCode::IntSDiv, OpCode::IntSRem)
+    } else {
+        (OpCode::IntDiv, OpCode::IntRem)
+    };
+    ops.push(PcodeOp::new(ext, Some(divisor.clone()), vec![src.clone()]));
+    ops.push(PcodeOp::new(
+        OpCode::IntEqual,
+        Some(by_zero.clone()),
+        vec![src, Varnode::constant(0, sz)],
+    ));
+    ops.push(PcodeOp::new(
+        qop,
+        Some(quot.clone()),
+        vec![dividend.clone(), divisor.clone()],
+    ));
+    ops.push(PcodeOp::new(
+        rop,
+        Some(rem.clone()),
+        vec![dividend, divisor],
+    ));
+    let qlo = ctx.take_unique(sz);
+    let rlo = ctx.take_unique(sz);
+    for (out, from) in [(&qlo, &quot), (&rlo, &rem)] {
+        ops.push(PcodeOp::new(
+            OpCode::Subpiece,
+            Some(out.clone()),
+            vec![from.clone(), Varnode::constant(0, 1)],
+        ));
+    }
+    let qback = ctx.take_unique(wide);
+    ops.push(PcodeOp::new(ext, Some(qback.clone()), vec![qlo.clone()]));
+    ops.push(PcodeOp::new(
+        OpCode::IntNotEqual,
+        Some(overflow.clone()),
+        vec![quot, qback],
+    ));
+    let mut fault_in = overflow;
+    if signed && sz == 8 {
+        // MIN / -1 needs a 129-bit quotient, which the 128-bit wide temp cannot hold.
+        let checks = [
+            (rdx.clone(), 1u64 << 63),
+            (rax.clone(), 0),
+            (src_copy.clone(), u64::MAX),
+        ];
+        for (vn, k) in checks {
+            let t = ctx.take_unique(1);
+            ops.push(PcodeOp::new(
+                OpCode::IntEqual,
+                Some(t.clone()),
+                vec![vn, Varnode::constant(k, 8)],
+            ));
+            let combined = ctx.take_unique(1);
+            let prev = if k == 1u64 << 63 {
+                t.clone()
+            } else {
+                fault_min.clone()
+            };
+            if k == 1u64 << 63 {
+                fault_min = t;
+            } else {
+                ops.push(PcodeOp::new(
+                    OpCode::BoolAnd,
+                    Some(combined.clone()),
+                    vec![prev, t],
+                ));
+                fault_min = combined;
+            }
+        }
+        let widened = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::BoolOr,
+            Some(widened.clone()),
+            vec![fault_in, fault_min.clone()],
+        ));
+        fault_in = widened;
+    }
+    ops.push(PcodeOp::new(
+        OpCode::BoolOr,
+        Some(fault.clone()),
+        vec![by_zero, fault_in],
+    ));
+    ops.push(
+        PcodeOp::new(OpCode::Trap, None, vec![fault])
+            .with_note("#DE if divisor is zero or quotient overflows"),
+    );
+    if sz == 1 {
+        ops.push(PcodeOp::new(OpCode::Piece, Some(ax), vec![rlo, qlo]).with_note(note));
+    } else {
+        ops.push(PcodeOp::new(OpCode::Copy, Some(rdx), vec![rlo]));
+        ops.push(PcodeOp::new(OpCode::Copy, Some(rax), vec![qlo]).with_note(note));
+    }
+    Some(ops)
+}
+
+fn lift_shift_imm(
+    ctx: &mut LiftCtx,
+    mnem: &str,
+    d: X86Reg,
+    dsz: u32,
+    count: u64,
+) -> Option<Vec<PcodeOp>> {
+    let bits = dsz * 8;
+    let masked = count & if dsz == 8 { 63 } else { 31 };
+    let dst = d.as_varnode(dsz);
+    if masked == 0 {
+        // A 32-bit write-back still zero-extends even when the count is zero.
+        return Some(vec![if dsz == 4 {
+            PcodeOp::new(OpCode::Copy, Some(dst.clone()), vec![dst]).with_note(mnem.to_string())
+        } else {
+            PcodeOp::new(OpCode::Nop, None, vec![]).with_note(mnem.to_string())
+        }]);
+    }
+    let orig = ctx.take_unique(dsz);
+    let c1 = |v: u32| Varnode::constant(v as u64, 1);
+    let mut ops = vec![PcodeOp::new(
+        OpCode::Copy,
+        Some(orig.clone()),
+        vec![dst.clone()],
+    )];
+    let lsb = |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode| -> Varnode {
+        let m = ctx.take_unique(dsz);
+        let out = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::IntAnd,
+            Some(m.clone()),
+            vec![v, Varnode::constant(1, dsz)],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::IntNotEqual,
+            Some(out.clone()),
+            vec![m, Varnode::constant(0, dsz)],
+        ));
+        out
+    };
+    let msb = |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, v: Varnode| -> Varnode {
+        let out = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::IntSLess,
+            Some(out.clone()),
+            vec![v, Varnode::constant(0, dsz)],
+        ));
+        out
+    };
+    let shifted =
+        |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, op: OpCode, v: Varnode, n: u32| -> Varnode {
+            let out = ctx.take_unique(dsz);
+            ops.push(PcodeOp::new(op, Some(out.clone()), vec![v, c1(n)]));
+            out
+        };
+    let xor_bool = |ctx: &mut LiftCtx, ops: &mut Vec<PcodeOp>, a: Varnode, b: Varnode| -> Varnode {
+        let x = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::IntNotEqual,
+            Some(x.clone()),
+            vec![a, b],
+        ));
+        x
+    };
+    match mnem {
+        "shl" | "shr" | "sar" => {
+            if masked >= bits as u64 {
+                return None;
+            }
+            let c = masked as u32;
+            let (op, cf_op, cf_shift) = match mnem {
+                "shl" => (OpCode::IntLeft, OpCode::IntRight, bits - c),
+                "shr" => (OpCode::IntRight, OpCode::IntRight, c - 1),
+                _ => (OpCode::IntSRight, OpCode::IntSRight, c - 1),
+            };
+            let t = shifted(ctx, &mut ops, cf_op, orig.clone(), cf_shift);
+            let carry = lsb(ctx, &mut ops, t);
+            ops.push(
+                PcodeOp::new(op, Some(dst.clone()), vec![orig.clone(), c1(c)])
+                    .with_note(mnem.to_string()),
+            );
+            ops.extend(zsp_ops(ctx, &dst));
+            if c == 1 {
+                let o = match mnem {
+                    "shl" => {
+                        let m = msb(ctx, &mut ops, dst.clone());
+                        xor_bool(ctx, &mut ops, m, carry.clone())
+                    }
+                    "shr" => msb(ctx, &mut ops, orig.clone()),
+                    _ => Varnode::constant(0, 1),
+                };
+                ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![o]));
+            }
+            ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![carry]));
+        }
+        "rol" | "ror" => {
+            let c = (masked as u32) % bits;
+            let rol = mnem == "rol";
+            if c == 0 {
+                ops.push(PcodeOp::new(
+                    OpCode::Copy,
+                    Some(dst.clone()),
+                    vec![orig.clone()],
+                ));
+            } else {
+                let (first, second) = if rol {
+                    (OpCode::IntLeft, OpCode::IntRight)
+                } else {
+                    (OpCode::IntRight, OpCode::IntLeft)
+                };
+                let a = shifted(ctx, &mut ops, first, orig.clone(), c);
+                let b = shifted(ctx, &mut ops, second, orig.clone(), bits - c);
+                ops.push(
+                    PcodeOp::new(OpCode::IntOr, Some(dst.clone()), vec![a, b])
+                        .with_note(mnem.to_string()),
+                );
+            }
+            let carry = if rol {
+                lsb(ctx, &mut ops, dst.clone())
+            } else {
+                msb(ctx, &mut ops, dst.clone())
+            };
+            if masked == 1 {
+                let top = msb(ctx, &mut ops, dst.clone());
+                let other = if rol {
+                    carry.clone()
+                } else {
+                    let t = shifted(ctx, &mut ops, OpCode::IntRight, dst.clone(), bits - 2);
+                    lsb(ctx, &mut ops, t)
+                };
+                let x = xor_bool(ctx, &mut ops, top, other);
+                ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![x]));
+            }
+            ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![carry]));
+        }
+        "rcl" | "rcr" => {
+            let c = (masked as u32) % (bits + 1);
+            if c == 0 {
+                return Some(vec![
+                    PcodeOp::new(OpCode::Nop, None, vec![]).with_note(mnem.to_string())
+                ]);
+            }
+            let rcl = mnem == "rcl";
+            let full = ctx.take_unique(16);
+            let cfw = ctx.take_unique(16);
+            let cfs = ctx.take_unique(16);
+            let ow = ctx.take_unique(16);
+            ops.push(PcodeOp::new(
+                OpCode::IntZExt,
+                Some(ow.clone()),
+                vec![orig.clone()],
+            ));
+            ops.push(PcodeOp::new(OpCode::IntZExt, Some(cfw.clone()), vec![cf()]));
+            ops.push(PcodeOp::new(
+                OpCode::IntLeft,
+                Some(cfs.clone()),
+                vec![cfw, Varnode::constant(bits as u64, 1)],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntOr,
+                Some(full.clone()),
+                vec![ow, cfs],
+            ));
+            let (first, second) = if rcl {
+                (OpCode::IntLeft, OpCode::IntRight)
+            } else {
+                (OpCode::IntRight, OpCode::IntLeft)
+            };
+            let a = ctx.take_unique(16);
+            let b = ctx.take_unique(16);
+            let rot = ctx.take_unique(16);
+            ops.push(PcodeOp::new(
+                first,
+                Some(a.clone()),
+                vec![full.clone(), Varnode::constant(c as u64, 1)],
+            ));
+            ops.push(PcodeOp::new(
+                second,
+                Some(b.clone()),
+                vec![full, Varnode::constant((bits + 1 - c) as u64, 1)],
+            ));
+            ops.push(PcodeOp::new(OpCode::IntOr, Some(rot.clone()), vec![a, b]));
+            let cb = ctx.take_unique(16);
+            let cbm = ctx.take_unique(16);
+            let new_cf = ctx.take_unique(1);
+            ops.push(PcodeOp::new(
+                OpCode::IntRight,
+                Some(cb.clone()),
+                vec![rot.clone(), Varnode::constant(bits as u64, 1)],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntAnd,
+                Some(cbm.clone()),
+                vec![cb, Varnode::constant(1, 16)],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntNotEqual,
+                Some(new_cf.clone()),
+                vec![cbm, Varnode::constant(0, 16)],
+            ));
+            ops.push(
+                PcodeOp::new(
+                    OpCode::Subpiece,
+                    Some(dst.clone()),
+                    vec![rot, Varnode::constant(0, 1)],
+                )
+                .with_note(mnem.to_string()),
+            );
+            if masked == 1 {
+                let top = if rcl {
+                    msb(ctx, &mut ops, dst.clone())
+                } else {
+                    msb(ctx, &mut ops, orig.clone())
+                };
+                let other = if rcl { new_cf.clone() } else { cf() };
+                let x = xor_bool(ctx, &mut ops, top, other);
+                ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![x]));
+            }
+            ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![new_cf]));
+        }
+        _ => return None,
+    }
+    Some(ops)
+}
+
 fn lift_shift(
     ctx: &mut LiftCtx,
     opcode: OpCode,
@@ -1778,6 +2342,9 @@ fn lift_shift(
     raw: &str,
 ) -> Option<Vec<PcodeOp>> {
     if let (Some((d, dsz)), Some(imm)) = (parse_reg(dst), parse_imm(src)) {
+        if let Some(ops) = lift_shift_imm(ctx, mnem, d, dsz, imm) {
+            return Some(ops);
+        }
         let dvn = d.as_varnode(dsz);
         let mut ops = vec![PcodeOp::new(
             opcode,
