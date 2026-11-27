@@ -44,7 +44,10 @@ pub use stage1::{
     Stage1Summary,
 };
 
-use ghidrust_core::{disassemble_range, Instruction, Program};
+use ghidrust_core::{
+    disassemble_range_ex, disassemble_range_opts, grow_function_report, DisasmMode,
+    DisasmStopReason, GrowBudget, Instruction, Program,
+};
 use ghidrust_lift::{coverage as lift_coverage, lift_instructions, LiftCoverage};
 use ghidrust_structure::{StructureHints, SwitchHint};
 use ghidrust_types::CallConv;
@@ -186,13 +189,69 @@ pub fn decompile_instructions(
     }
 }
 
+/// Hard ceiling on instructions decoded when `max_insns == 0` (adaptive mode).
+pub const ADAPTIVE_INSN_CEILING: usize = 1 << 20;
+
+/// Decode for a decompile call. `max_insns == 0` selects the adaptive budget:
+/// the real function bounds (stored function, else grown body) with a hard ceiling.
+/// Returns a limitation note whenever the result may be incomplete.
+fn decode_with_budget(
+    prog: &Program,
+    va: u64,
+    max_insns: usize,
+) -> ghidrust_core::Result<(Vec<Instruction>, Option<String>)> {
+    if max_insns != 0 {
+        let r = disassemble_range_opts(prog, va, max_insns, false)?;
+        let note = (r.stop_reason == DisasmStopReason::Count).then(|| {
+            format!(
+                "instruction budget {max_insns} reached before a function boundary; output may be incomplete (pass count 0 for adaptive budget)"
+            )
+        });
+        return Ok((r.insns, note));
+    }
+    let (end, grow_note) = match prog.function_containing(va) {
+        Some(f) if f.end > va => (f.end, None),
+        _ => {
+            let g = grow_function_report(prog, va, None, &GrowBudget::default());
+            let n = g.stop.is_limit().then(|| {
+                format!(
+                    "function body growth stopped at safety ceiling ({:?}) after {} instructions",
+                    g.stop, g.insns
+                )
+            });
+            (g.end, n)
+        }
+    };
+    let cap = (end.saturating_sub(va) as usize).clamp(1, ADAPTIVE_INSN_CEILING);
+    let r = disassemble_range_ex(prog, va, cap, false, DisasmMode::Bounded, Some(end))?;
+    let mut notes: Vec<String> = grow_note.into_iter().collect();
+    if r.stop_reason == DisasmStopReason::Count {
+        notes.push(format!(
+            "adaptive instruction ceiling {ADAPTIVE_INSN_CEILING} reached; output truncated"
+        ));
+    }
+    let note = (!notes.is_empty()).then(|| notes.join("; "));
+    Ok((r.insns, note))
+}
+
+fn prepend_limit(mut res: DecompileResult, note: Option<String>) -> DecompileResult {
+    if let Some(n) = note {
+        res.pseudo_c = format!(
+            "// LIMIT: {n}
+{}",
+            res.pseudo_c
+        );
+    }
+    res
+}
+
 /// Load-independent entry: decode `max_insns` from `va` then decompile.
 pub fn decompile_at(
     prog: &Program,
     va: u64,
     max_insns: usize,
 ) -> ghidrust_core::Result<DecompileResult> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .analysis
         .functions
@@ -200,7 +259,10 @@ pub fn decompile_at(
         .find(|f| f.entry == va)
         .map(|f| f.name.clone())
         .unwrap_or_else(|| format!("FUN_{va:016x}"));
-    Ok(decompile_instructions(name, va, &insns))
+    Ok(prepend_limit(
+        decompile_instructions(name, va, &insns),
+        note,
+    ))
 }
 
 /// Convenience: decompile program entry point.
@@ -243,7 +305,7 @@ pub fn decompile_ir_at(
     va: u64,
     max_insns: usize,
 ) -> ghidrust_core::Result<(DecompileResult, LiftCoverage)> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .analysis
         .functions
@@ -251,7 +313,8 @@ pub fn decompile_ir_at(
         .find(|f| f.entry == va)
         .map(|f| f.name.clone())
         .unwrap_or_else(|| format!("FUN_{va:016x}"));
-    Ok(decompile_instructions_ir(name, va, &insns))
+    let (d, cov) = decompile_instructions_ir(name, va, &insns);
+    Ok((prepend_limit(d, note), cov))
 }
 
 /// **Stage-1** decompile — runs the full SSA → structure → types pipeline
@@ -318,7 +381,7 @@ pub fn decompile_stage1_at(
     max_insns: usize,
     conv: CallConv,
 ) -> ghidrust_core::Result<(DecompileResult, Stage1Result)> {
-    let insns = disassemble_range(prog, va, max_insns)?;
+    let (insns, note) = decode_with_budget(prog, va, max_insns)?;
     let name = prog
         .display_function_name_at(va)
         .or_else(|| {
@@ -348,14 +411,14 @@ pub fn decompile_stage1_at(
             emit_hints = emit_hints.with_method_this(cls);
         }
     }
-    Ok(decompile_instructions_stage1_full(
-        name,
-        va,
-        &insns,
-        conv,
-        &hints,
-        &emit_hints,
-    ))
+    let (d, mut s1) =
+        decompile_instructions_stage1_full(name, va, &insns, conv, &hints, &emit_hints);
+    if note.is_some() {
+        let d = prepend_limit(d, note.clone());
+        s1.pseudo_c = d.pseudo_c.clone();
+        return Ok((d, s1));
+    }
+    Ok((d, s1))
 }
 
 fn is_uncond_jmp(m: &str) -> bool {
@@ -702,7 +765,7 @@ mod tests {
             let mut fx_total = 0f32;
             let mut fx_n = 0usize;
             for va in entries {
-                let insns = match disassemble_range(&prog, va, 128) {
+                let insns = match ghidrust_core::disassemble_range(&prog, va, 128) {
                     Ok(v) if !v.is_empty() => v,
                     _ => continue,
                 };

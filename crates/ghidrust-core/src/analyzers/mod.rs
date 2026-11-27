@@ -208,7 +208,14 @@ pub fn run_analyzers_opts(
             set_preferred_bulk_mode(BulkScanMode::ParallelCpu);
         }
 
+        let t_an = std::time::Instant::now();
         report.results.push(run_one(prog, name)?);
+        if std::env::var_os("GHIDRUST_ANALYZER_TIMING").is_some() {
+            eprintln!(
+                "[timing] {name}: {:.1} ms",
+                t_an.elapsed().as_secs_f64() * 1e3
+            );
+        }
 
         if gpu_this {
             let enriched = gpu_enrich_analyzers(prog, &[name]);

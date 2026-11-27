@@ -3684,7 +3684,7 @@ fn tool_defs() -> Vec<ToolDef> {
  "properties": {
  "path": { "type": "string" },
  "addr": { "type": "string", "description": "VA in hex (entry or mid-body; resolves to containing function)" },
- "count": { "type": "integer", "description": "Max instructions to decode (default: 64)" },
+ "count": { "type": "integer", "description": "Max instructions to decode (default: 64; 0 = adaptive budget from real function bounds, with reported ceilings)" },
  "stage": {
  "type": "string",
  "enum": ["stage0", "stage05", "stage1"],

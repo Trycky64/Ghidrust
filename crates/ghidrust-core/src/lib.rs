@@ -3,12 +3,12 @@
 pub mod analyzers;
 pub mod artifacts;
 pub mod bounds_honesty;
-pub mod cparse;
-pub mod diff;
 pub mod bulk_scan;
 pub mod callsite_hints;
+pub mod cparse;
 pub mod crypto_pipeline;
 pub mod decode_bake;
+pub mod diff;
 pub mod disasm;
 pub mod edits;
 pub mod elf;
@@ -56,11 +56,11 @@ pub use bulk_scan::{
     set_preferred_bulk_mode, time_bulk_printable, BulkBackend, BulkHit, BulkScanMode,
     BulkTimingReport, GpuScanReport, MAX_COMPUTE_WORKGROUPS_PER_DIMENSION_DEFAULT,
 };
-pub use cparse::{format_type_body, parse_c_source, ParsedMember, ParsedType};
 pub use callsite_hints::{collect_callsite_hints, CallsiteArg, CallsiteHint};
-pub use diff::{diff_programs, ByteDiff, ProgramDiff};
+pub use cparse::{format_type_body, parse_c_source, ParsedMember, ParsedType};
 pub use crypto_pipeline::{recover_function_seeds, run_crypto_pipeline, suggest_recipe_for_hint};
 pub use decode_bake::{bake, extract_iocs, magic, magic_with_crib, BakeOp, BakeResult};
+pub use diff::{diff_programs, ByteDiff, ProgramDiff};
 pub use disasm::{
     decode_one, disassemble_at, disassemble_at_opts, disassemble_range, disassemble_range_ex,
     disassemble_range_ex_opts, disassemble_range_opts, int3_padding_at, DisasmEngineOpts,
@@ -88,28 +88,28 @@ pub use inventory::{
     PeInventoryEntry, VersionInfo, PE_INVENTORY_SCHEMA,
 };
 pub use io_util::{sanitize_path_component, sanitized_out_name, write_json_no_bom};
-pub use macho::{is_macho, load_macho, tiny_x64_bytes as macho_tiny_x64_bytes};
 pub use machine::{
     arch_mode_for_program, arch_mode_from_elf_emachine, arch_mode_from_pe_machine,
     default_arch_mode, elf_class_from_bytes, elf_emachine_from_bytes, pe_machine_from_bytes,
 };
+pub use macho::{is_macho, load_macho, tiny_x64_bytes as macho_tiny_x64_bytes};
 pub use pe_functions::{
     create_function, create_function_with_kind, functions_from_runtime, grow_function,
-    parse_export_code_vas, parse_runtime_functions, runtime_function_containing, RuntimeFunction,
+    grow_function_report, parse_export_code_vas, parse_runtime_functions,
+    runtime_function_containing, GrowBudget, GrowReport, GrowStop, RuntimeFunction,
 };
 pub use process::{
     launch_command_line, live_process_info_json, process_attach, process_attach_opts,
     process_break_clear, process_break_list, process_break_set, process_continue, process_detach,
     process_export_snapshot, process_is_suspended, process_launch, process_list, process_modules,
-    process_pause, process_read, process_regions, process_resolve, process_resume, process_scan_mem,
-    process_stack, process_step_into, process_step_out, process_step_over,
-    process_thread_context_get, process_thread_context_set, process_threads,
-    process_vtable_probe, process_wait,
-    process_watch_expr, static_to_live, AcAdvisory, AttachOpts, BreakKind, BreakpointInfo,
-    ExportSnapshot, LaunchRequest, LaunchResult, ModuleInfo, ProcessError, ProcessErrorCode,
-    ProcessInfo, ProcessSession, ReadResult, RegionInfo, RegisterSet, ResolveLive, RunState,
-    ScanHit, ScanOpts, ScanResult, SessionMode, StackFrame, StopEvent, ThreadInfo, VtableProbeResult,
-    WaitResult, WatchResult,
+    process_pause, process_read, process_regions, process_resolve, process_resume,
+    process_scan_mem, process_stack, process_step_into, process_step_out, process_step_over,
+    process_thread_context_get, process_thread_context_set, process_threads, process_vtable_probe,
+    process_wait, process_watch_expr, static_to_live, AcAdvisory, AttachOpts, BreakKind,
+    BreakpointInfo, ExportSnapshot, LaunchRequest, LaunchResult, ModuleInfo, ProcessError,
+    ProcessErrorCode, ProcessInfo, ProcessSession, ReadResult, RegionInfo, RegisterSet,
+    ResolveLive, RunState, ScanHit, ScanOpts, ScanResult, SessionMode, StackFrame, StopEvent,
+    ThreadInfo, VtableProbeResult, WaitResult, WatchResult,
 };
 pub use program::{
     AddressTableInfo, AddressTableRole, AnalysisState, CallFixupInfo, DiscoveredRange, FidMatch,

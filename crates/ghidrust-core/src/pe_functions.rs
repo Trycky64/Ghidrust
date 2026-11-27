@@ -217,20 +217,94 @@ pub fn runtime_function_containing(prog: &Program, va: u64) -> Option<RuntimeFun
 ///
 /// Stop at the earliest of: `hard_end`, first `ret`, int3 run ≥ 2, decode bail.
 pub fn grow_function(prog: &Program, entry: u64, hard_end: Option<u64>) -> u64 {
+    grow_function_report(prog, entry, hard_end, &GrowBudget::default()).end
+}
+
+/// Safety ceilings for body growth. A known `hard_end` bounds the walk by its own
+/// byte span, so these only constrain unbounded growth.
+#[derive(Debug, Clone, Copy)]
+pub struct GrowBudget {
+    pub max_insns: usize,
+    pub max_bytes: u64,
+    pub max_time: std::time::Duration,
+}
+
+impl Default for GrowBudget {
+    fn default() -> Self {
+        Self {
+            max_insns: 1 << 20,
+            max_bytes: 16 << 20,
+            max_time: std::time::Duration::from_secs(5),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GrowStop {
+    HardEnd,
+    Ret,
+    Int3Pad,
+    DecodeBail,
+    UnmappedBytes,
+    InsnCeiling,
+    ByteCeiling,
+    TimeCeiling,
+}
+
+impl GrowStop {
+    /// True when growth stopped on a safety ceiling rather than a real boundary.
+    pub fn is_limit(self) -> bool {
+        matches!(
+            self,
+            GrowStop::InsnCeiling | GrowStop::ByteCeiling | GrowStop::TimeCeiling
+        )
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct GrowReport {
+    pub end: u64,
+    pub insns: usize,
+    pub stop: GrowStop,
+}
+
+pub fn grow_function_report(
+    prog: &Program,
+    entry: u64,
+    hard_end: Option<u64>,
+    budget: &GrowBudget,
+) -> GrowReport {
     let mut va = entry;
     let mut end = entry;
     let mut skipped = 0u32;
-    for _ in 0..4096 {
+    let started = std::time::Instant::now();
+    let mut insns = 0usize;
+    let mut stop = GrowStop::HardEnd;
+    loop {
+        if insns >= budget.max_insns {
+            stop = GrowStop::InsnCeiling;
+            break;
+        }
+        if va.wrapping_sub(entry) >= budget.max_bytes {
+            stop = GrowStop::ByteCeiling;
+            break;
+        }
+        if insns & 0xFF == 0xFF && started.elapsed() > budget.max_time {
+            stop = GrowStop::TimeCeiling;
+            break;
+        }
+        insns += 1;
         if let Some(limit) = hard_end {
             if va >= limit {
                 break;
             }
         }
         let Some(bytes) = prog.read_va(va, 15) else {
+            stop = GrowStop::UnmappedBytes;
             break;
         };
         if bytes.len() >= 2 && bytes[0] == 0xCC && bytes[1] == 0xCC {
-            // int3 padding run — function ends before the pad.
+            stop = GrowStop::Int3Pad;
             break;
         }
         match decode_one(&bytes, va) {
@@ -245,6 +319,7 @@ pub fn grow_function(prog: &Program, entry: u64, hard_end: Option<u64>) -> u64 {
                 }
                 end = next;
                 if insn.mnemonic == "ret" {
+                    stop = GrowStop::Ret;
                     break;
                 }
                 // Single int3 often pads after ret; a run of two is handled above.
@@ -253,6 +328,7 @@ pub fn grow_function(prog: &Program, entry: u64, hard_end: Option<u64>) -> u64 {
             Err(_) => {
                 skipped += 1;
                 if skipped > 16 {
+                    stop = GrowStop::DecodeBail;
                     break;
                 }
                 va = va.wrapping_add(1);
@@ -267,10 +343,11 @@ pub fn grow_function(prog: &Program, entry: u64, hard_end: Option<u64>) -> u64 {
         }
     }
     let grown = end.max(entry + 1);
-    match hard_end {
+    let end = match hard_end {
         Some(limit) => grown.min(limit).max(entry + 1),
         None => grown,
-    }
+    };
+    GrowReport { end, insns, stop }
 }
 
 fn is_executable_va(prog: &Program, va: u64) -> bool {

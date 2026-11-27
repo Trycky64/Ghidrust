@@ -104,6 +104,68 @@ pub fn xrefs_to(
     out
 }
 
+/// Batched [`xrefs_to`] without a hint listing: one executable decode pass for all targets.
+pub fn xrefs_to_many(prog: &Program, targets: &[u64]) -> std::collections::HashMap<u64, Vec<XRef>> {
+    let set: std::collections::HashSet<u64> = targets.iter().copied().collect();
+    let mut outs: std::collections::HashMap<u64, Vec<XRef>> =
+        set.iter().map(|t| (*t, Vec::new())).collect();
+    for r in &prog.analysis.references {
+        if let Some(o) = outs.get_mut(&r.to) {
+            o.push(xref(
+                r.from,
+                r.to,
+                static_kind(&r.kind),
+                r.kind.clone(),
+                None,
+            ));
+        }
+    }
+    for tbl in &prog.analysis.address_tables {
+        for (i, entry) in tbl.entries.iter().enumerate() {
+            if let Some(o) = outs.get_mut(entry) {
+                let from = tbl.base + (i as u64) * 8;
+                o.push(xref(
+                    from,
+                    *entry,
+                    "ptr_table",
+                    format!("[{}] {:#x}", i, entry),
+                    None,
+                ));
+            }
+        }
+    }
+    for (t, o) in outs.iter_mut() {
+        scan_data_pointer_refs(prog, *t, o);
+    }
+    for block in prog.exec_blocks() {
+        let mut off = 0usize;
+        while off < block.bytes.len() {
+            let va = block.va + off as u64;
+            match decode_one(&block.bytes[off..], va) {
+                Ok(insn) => {
+                    for t in instruction_targets(&insn) {
+                        if let Some(o) = outs.get_mut(&t) {
+                            o.push(xref(
+                                insn.address,
+                                t,
+                                mnemonic_kind(&insn.mnemonic),
+                                format!("{} {}", insn.mnemonic, insn.operands),
+                                None,
+                            ));
+                        }
+                    }
+                    off += insn.length.max(1) as usize;
+                }
+                Err(_) => off += 1,
+            }
+        }
+    }
+    for o in outs.values_mut() {
+        finalize(prog, o);
+    }
+    outs
+}
+
 /// Cap on lone data-pointer hits per `xrefs_to` (avoids huge .data scans dominating output).
 const DATA_PTR_XREF_CAP: usize = 4096;
 
