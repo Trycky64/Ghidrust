@@ -154,6 +154,7 @@ pub fn build_ssa(cfg: &Cfg) -> SsaFunction {
     }
 
     let phi_sites = crate::phi_placement(cfg);
+    let widest = widest_writes(cfg);
     let idom = cfg.dominators();
 
     // 1. Seed empty SSA blocks (successor / predecessor edges copied over).
@@ -174,7 +175,7 @@ pub fn build_ssa(cfg: &Cfg) -> SsaFunction {
     // 2. Insert phi placeholders at each placement site.
     for (var, blocks) in &phi_sites {
         let &(space, offset) = var;
-        let size = infer_variable_size(cfg, space, offset).unwrap_or(8);
+        let size = widest.get(&(space, offset)).copied().unwrap_or(8);
         for &bi in blocks {
             let block = &mut ssa_blocks[bi as usize];
             let incoming = block
@@ -358,25 +359,20 @@ fn dominator_children(idom: &[u32]) -> Vec<Vec<u32>> {
     children
 }
 
-/// Infer a plausible size for a variable by looking at the widest write we
-/// see across the CFG. Used only for phi output sizing since phis themselves
-/// don't have an explicit width in the pre-SSA form.
-fn infer_variable_size(cfg: &Cfg, space: AddrSpace, offset: u64) -> Option<u32> {
-    let mut widest = 0u32;
+/// Widest write per variable across the CFG; used only for phi output sizing since
+/// phis themselves don't have an explicit width in the pre-SSA form.
+fn widest_writes(cfg: &Cfg) -> HashMap<(AddrSpace, u64), u32> {
+    let mut widest: HashMap<(AddrSpace, u64), u32> = HashMap::new();
     for b in &cfg.blocks {
         for op in &b.ops {
             if let Some(v) = &op.output {
-                if v.space == space && v.offset == offset {
-                    widest = widest.max(v.size);
-                }
+                let w = widest.entry((v.space, v.offset)).or_insert(0);
+                *w = (*w).max(v.size);
             }
         }
     }
-    if widest == 0 {
-        None
-    } else {
-        Some(widest)
-    }
+    widest.retain(|_, w| *w != 0);
+    widest
 }
 
 /// Convenience: pretty-print an SSA function line-by-line (for tests and

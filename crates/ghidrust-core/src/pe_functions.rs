@@ -277,6 +277,8 @@ pub fn grow_function_report(
     let mut va = entry;
     let mut end = entry;
     let mut skipped = 0u32;
+    let hard_end = hard_end.or_else(|| next_function_start(prog, entry));
+    let mut pending: std::collections::BTreeSet<u64> = std::collections::BTreeSet::new();
     let started = std::time::Instant::now();
     let mut insns = 0usize;
     let mut stop = GrowStop::HardEnd;
@@ -318,9 +320,34 @@ pub fn grow_function_report(
                     }
                 }
                 end = next;
+                if insn.mnemonic != "call" && insn.mnemonic != "callq" {
+                    for t in crate::disasm::flow_targets(&insn) {
+                        let cond = !matches!(insn.mnemonic.as_str(), "jmp" | "jmpq");
+                        if t > end
+                            && hard_end.is_none_or(|l| t < l)
+                            && (cond || hard_end.is_some())
+                            && t.wrapping_sub(entry) < budget.max_bytes
+                            && is_executable_va(prog, t)
+                        {
+                            pending.insert(t);
+                        }
+                    }
+                }
                 if insn.mnemonic == "ret" {
-                    stop = GrowStop::Ret;
-                    break;
+                    pending = pending.split_off(&end);
+                    let int3_ahead = prog
+                        .read_va(end, 2)
+                        .is_some_and(|b| b.len() >= 2 && b[0] == 0xCC && b[1] == 0xCC);
+                    match pending.pop_first() {
+                        Some(t) if !int3_ahead => {
+                            va = t;
+                            continue;
+                        }
+                        _ => {
+                            stop = GrowStop::Ret;
+                            break;
+                        }
+                    }
                 }
                 // Single int3 often pads after ret; a run of two is handled above.
                 va = end;
@@ -348,6 +375,15 @@ pub fn grow_function_report(
         None => grown,
     };
     GrowReport { end, insns, stop }
+}
+
+fn next_function_start(prog: &Program, entry: u64) -> Option<u64> {
+    prog.analysis
+        .functions
+        .iter()
+        .map(|f| f.entry)
+        .filter(|&e| e > entry)
+        .min()
 }
 
 fn is_executable_va(prog: &Program, va: u64) -> bool {
@@ -674,5 +710,96 @@ mod tests {
             f.end
         );
         assert_eq!(prog.function_at(0x1000).unwrap().end, f.end);
+    }
+
+    fn text_prog(code: Vec<u8>) -> Program {
+        let mut prog = Program::new("t".into(), "PE32+");
+        prog.blocks.push(MemoryBlock {
+            name: ".text".into(),
+            va: 0x1000,
+            size: code.len() as u64,
+            bytes: code,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        prog
+    }
+
+    fn multi_ret_code() -> Vec<u8> {
+        vec![0x74, 0x03, 0xC3, 0x90, 0x90, 0x31, 0xC0, 0xC3, 0xCC, 0xCC]
+    }
+
+    #[test]
+    fn grow_follows_branch_past_first_ret() {
+        let prog = text_prog(multi_ret_code());
+        let r = grow_function_report(&prog, 0x1000, None, &GrowBudget::default());
+        assert_eq!(r.end, 0x1008);
+        assert_eq!(r.stop, GrowStop::Ret);
+    }
+
+    #[test]
+    fn grow_multi_ret_respects_next_function_start() {
+        let mut prog = text_prog(multi_ret_code());
+        prog.analysis
+            .functions
+            .push(FunctionInfo::new(0x1005, 0x1008, "next"));
+        assert_eq!(grow_function(&prog, 0x1000, None), 0x1003);
+    }
+
+    #[test]
+    fn grow_multi_ret_respects_hard_end() {
+        let prog = text_prog(multi_ret_code());
+        assert_eq!(grow_function(&prog, 0x1000, Some(0x1005)), 0x1003);
+        assert_eq!(grow_function(&prog, 0x1000, Some(0x1008)), 0x1008);
+    }
+
+    #[test]
+    fn grow_does_not_cross_int3_padding_to_branch_target() {
+        let prog = text_prog(vec![0x74, 0x04, 0xC3, 0xCC, 0xCC, 0x90, 0x31, 0xC0, 0xC3]);
+        assert_eq!(grow_function(&prog, 0x1000, None), 0x1003);
+    }
+
+    #[test]
+    fn grow_unbounded_ignores_unconditional_jmp_past_ret() {
+        let prog = text_prog(vec![0xEB, 0x02, 0xC3, 0x90, 0x31, 0xC0, 0xC3]);
+        let r = grow_function_report(&prog, 0x1000, None, &GrowBudget::default());
+        assert_eq!(r.end, 0x1003);
+    }
+
+    #[test]
+    fn grow_insn_ceiling() {
+        let prog = text_prog(vec![0x90; 100]);
+        let b = GrowBudget {
+            max_insns: 10,
+            ..GrowBudget::default()
+        };
+        let r = grow_function_report(&prog, 0x1000, None, &b);
+        assert_eq!(r.stop, GrowStop::InsnCeiling);
+        assert!(r.stop.is_limit());
+        assert_eq!(r.insns, 10);
+    }
+
+    #[test]
+    fn grow_byte_ceiling() {
+        let prog = text_prog(vec![0x90; 100]);
+        let b = GrowBudget {
+            max_bytes: 16,
+            ..GrowBudget::default()
+        };
+        let r = grow_function_report(&prog, 0x1000, None, &b);
+        assert_eq!(r.stop, GrowStop::ByteCeiling);
+        assert_eq!(r.end, 0x1010);
+    }
+
+    #[test]
+    fn grow_time_ceiling() {
+        let prog = text_prog(vec![0x90; 1000]);
+        let b = GrowBudget {
+            max_time: std::time::Duration::ZERO,
+            ..GrowBudget::default()
+        };
+        let r = grow_function_report(&prog, 0x1000, None, &b);
+        assert_eq!(r.stop, GrowStop::TimeCeiling);
     }
 }

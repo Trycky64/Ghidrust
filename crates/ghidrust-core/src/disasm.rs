@@ -325,6 +325,7 @@ fn disasm_bounded(
     self_entry: Option<u64>,
 ) -> Result<DisasmRangeResult> {
     let mut out = Vec::new();
+    let seeds = seed_set(prog, self_entry);
     let mut va = start;
     let mut steps = 0usize;
     let mut decode_gaps = 0usize;
@@ -342,7 +343,7 @@ fn disasm_bounded(
                 break;
             }
         }
-        if va != start && is_next_seed(prog, va, self_entry) {
+        if va != start && seeds.contains(&va) {
             stop_reason = DisasmStopReason::NextSeed;
             break;
         }
@@ -408,6 +409,7 @@ fn disasm_flow(
     let mut first_gap_va = None;
     let mut stop_reason = DisasmStopReason::Count;
     let mut visited = HashSet::new();
+    let seeds = seed_set(prog, self_entry);
     let mut queue = VecDeque::new();
     queue.push_back(start);
 
@@ -423,7 +425,7 @@ fn disasm_flow(
                 continue;
             }
         }
-        if va != start && is_next_seed(prog, va, self_entry) {
+        if va != start && seeds.contains(&va) {
             if out.is_empty() {
                 // Should not happen for start; keep scanning other paths.
                 continue;
@@ -506,11 +508,13 @@ fn in_flow_bounds(va: u64, start: u64, bound_end: Option<u64>) -> bool {
     }
 }
 
-fn is_next_seed(prog: &Program, va: u64, self_entry: Option<u64>) -> bool {
+fn seed_set(prog: &Program, self_entry: Option<u64>) -> HashSet<u64> {
     prog.analysis
         .functions
         .iter()
-        .any(|f| f.entry == va && Some(f.entry) != self_entry)
+        .map(|f| f.entry)
+        .filter(|e| Some(*e) != self_entry)
+        .collect()
 }
 
 fn is_terminal_transfer(mnem: &str) -> bool {
@@ -554,7 +558,7 @@ fn is_flow_mnemonic(mnem: &str) -> bool {
     )
 }
 
-fn flow_targets(insn: &Instruction) -> Vec<u64> {
+pub(crate) fn flow_targets(insn: &Instruction) -> Vec<u64> {
     if !is_flow_mnemonic(&insn.mnemonic) {
         return Vec::new();
     }

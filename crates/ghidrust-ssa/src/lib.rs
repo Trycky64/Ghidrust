@@ -82,13 +82,14 @@ impl Cfg {
         let mut idom = vec![u32::MAX; n];
         idom[ENTRY_BLOCK as usize] = ENTRY_BLOCK;
 
+        let pred_table = self.predecessor_table();
         let mut changed = true;
         while changed {
             changed = false;
             for &b in rpo.iter().skip(1) {
-                let preds: Vec<u32> = self
-                    .predecessors(b)
-                    .into_iter()
+                let preds: Vec<u32> = pred_table[b as usize]
+                    .iter()
+                    .copied()
                     .filter(|p| idom[*p as usize] != u32::MAX)
                     .collect();
                 let Some(mut new_idom) = preds.first().copied() else {
@@ -106,15 +107,33 @@ impl Cfg {
         idom
     }
 
+    /// Predecessor lists for every block in one pass, same order as [`Cfg::predecessors`].
+    pub fn predecessor_table(&self) -> Vec<Vec<u32>> {
+        let mut table = vec![Vec::new(); self.blocks.len()];
+        for b in &self.blocks {
+            let mut seen: Vec<u32> = Vec::with_capacity(b.successors.len());
+            for &s in &b.successors {
+                if !seen.contains(&s) {
+                    seen.push(s);
+                    if let Some(slot) = table.get_mut(s as usize) {
+                        slot.push(b.id);
+                    }
+                }
+            }
+        }
+        table
+    }
+
     /// Cytron dominance frontiers, one set per block.
     pub fn dominance_frontiers(&self) -> Vec<BTreeSet<u32>> {
         let idom = self.dominators();
         let n = self.blocks.len();
         let mut df = vec![BTreeSet::new(); n];
+        let pred_table = self.predecessor_table();
         for b in 0..n as u32 {
-            let preds = self.predecessors(b);
+            let preds = &pred_table[b as usize];
             if preds.len() >= 2 {
-                for p in preds {
+                for &p in preds {
                     let mut runner = p;
                     while runner != idom[b as usize] && runner != u32::MAX {
                         df[runner as usize].insert(b);

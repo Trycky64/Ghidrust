@@ -1041,10 +1041,11 @@ fn collapse_seq(mut seq: Vec<Region>) -> Region {
 /// BFS from `u` up to (but excluding) `v`.
 pub fn natural_loops(cfg: &Cfg, idom: &[u32]) -> Vec<NaturalLoop> {
     let mut loops = Vec::new();
+    let preds = cfg.predecessor_table();
     for u in 0..cfg.blocks.len() as u32 {
         for &v in &cfg.blocks[u as usize].successors {
             if dominates(idom, v, u) {
-                let body = loop_body(cfg, v, u);
+                let body = loop_body(&preds, v, u);
                 loops.push(NaturalLoop {
                     header: v,
                     latch: u,
@@ -1072,7 +1073,7 @@ fn dominates(idom: &[u32], a: u32, mut b: u32) -> bool {
     }
 }
 
-fn loop_body(cfg: &Cfg, header: u32, latch: u32) -> BTreeSet<u32> {
+fn loop_body(preds: &[Vec<u32>], header: u32, latch: u32) -> BTreeSet<u32> {
     let mut body: BTreeSet<u32> = BTreeSet::new();
     body.insert(header);
     let mut work: VecDeque<u32> = VecDeque::new();
@@ -1081,7 +1082,7 @@ fn loop_body(cfg: &Cfg, header: u32, latch: u32) -> BTreeSet<u32> {
         work.push_back(latch);
     }
     while let Some(b) = work.pop_front() {
-        for p in cfg.predecessors(b) {
+        for &p in &preds[b as usize] {
             if !body.contains(&p) {
                 body.insert(p);
                 work.push_back(p);
@@ -1113,8 +1114,13 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     // ending at a sink. We build it by DFS from every sink combined.
     let mut rpo: Vec<u32> = Vec::new();
     let mut visited = vec![false; n];
+    let preds = cfg.predecessor_table();
+    let mut is_sink = vec![false; n];
     for &s in &sinks {
-        dfs_reverse_post(cfg, s, &mut visited, &mut rpo);
+        is_sink[s as usize] = true;
+    }
+    for &s in &sinks {
+        dfs_reverse_post(&preds, s, &mut visited, &mut rpo);
     }
     rpo.reverse();
     let mut rpo_of = vec![u32::MAX; n];
@@ -1129,7 +1135,7 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     while changed {
         changed = false;
         for &b in rpo.iter() {
-            if sinks.contains(&b) {
+            if is_sink[b as usize] {
                 continue;
             }
             let succs: Vec<u32> = cfg.blocks[b as usize]
@@ -1156,7 +1162,7 @@ pub fn post_dominators(cfg: &Cfg) -> Vec<u32> {
     pdom
 }
 
-fn dfs_reverse_post(cfg: &Cfg, start: u32, visited: &mut [bool], order: &mut Vec<u32>) {
+fn dfs_reverse_post(preds: &[Vec<u32>], start: u32, visited: &mut [bool], order: &mut Vec<u32>) {
     let n = visited.len();
     let mut stack: Vec<(u32, bool)> = vec![(start, false)];
     while let Some((b, processed)) = stack.pop() {
@@ -1169,7 +1175,7 @@ fn dfs_reverse_post(cfg: &Cfg, start: u32, visited: &mut [bool], order: &mut Vec
         }
         visited[b as usize] = true;
         stack.push((b, true));
-        for p in cfg.predecessors(b) {
+        for &p in &preds[b as usize] {
             if (p as usize) < n && !visited[p as usize] {
                 stack.push((p, false));
             }
@@ -1183,6 +1189,9 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
     // multi-sink CFGs where the case bodies don't share a real join), we
     // bail out with `u32::MAX` — callers treat that as "no post-dominator"
     // rather than fabricating a bogus join.
+    // A non-converged `pdom` can contain cycles; a finger walk longer than the node
+    // count has looped.
+    let mut fuel = pdom.len().saturating_mul(2).saturating_add(2);
     while b1 != b2 {
         let mut advanced = false;
         while rpo_of[b1 as usize] > rpo_of[b2 as usize] {
@@ -1192,6 +1201,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b1 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         while rpo_of[b2 as usize] > rpo_of[b1 as usize] {
             let next = pdom[b2 as usize];
@@ -1200,6 +1213,10 @@ fn intersect_pdom(pdom: &[u32], rpo_of: &[u32], mut b1: u32, mut b2: u32) -> u32
             }
             b2 = next;
             advanced = true;
+            fuel -= 1;
+            if fuel == 0 {
+                return u32::MAX;
+            }
         }
         if !advanced {
             return u32::MAX;
@@ -2196,5 +2213,12 @@ mod tests {
         if let Err(e) = result {
             std::panic::resume_unwind(e);
         }
+    }
+
+    #[test]
+    fn intersect_pdom_terminates_on_cyclic_pdom() {
+        let pdom = [1, 0, 2];
+        let rpo_of = [5, 6, 1];
+        assert_eq!(intersect_pdom(&pdom, &rpo_of, 0, 2), u32::MAX);
     }
 }
