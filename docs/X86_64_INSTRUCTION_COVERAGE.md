@@ -1,0 +1,37 @@
+# x86-64 decoder and lifting coverage
+
+This matrix describes evidence in the hand-written x86-64 decoder and the current IR lifter. The five evidence columns are intentionally separate: a mnemonic table entry does not mean that bytes decode correctly, lifting is meaningful, semantics are validated, or the final decompiler output is correct.
+
+- **Recognized**: an opcode/form branch exists in the decoder.
+- **Decoded correctly**: representative byte-level tests verify opcode, operands, and length.
+- **Lifted**: the instruction's modeled effects are expressed as IR; `Unimplemented` means unsupported.
+- **Semantically validated**: an IR evaluator is compared with native x86-64 execution for the listed inputs and forms.
+- **End-to-end validated**: machine bytes pass through CFG/SSA/structuring and final pseudocode is checked for semantics.
+
+| Family / forms | Recognized | Decode tests | Lifted | Semantically validated | End-to-end validated / limitations |
+|---|---|---|---|---|---|
+| Selected integer moves, LEA, MOVZX/MOVSX/MOVSXD | Yes, selected | Yes, selected widths and address forms | Partial | No general differential suite | No; subregister merge/zero-extension semantics are not yet modeled comprehensively. |
+| ADD/ADC/SUB/SBB/CMP/TEST and AND/OR/XOR | Yes, selected scalar forms | Yes, selected forms | Yes, selected register/register, register/immediate and register/memory forms | Partial: native differential checks validate CF/OF/PF/ZF/SF/AF for 8/16/32/64-bit register forms of ADD/ADC/SUB/SBB and defined logical flags, but do not compare destination values or parent-register effects; ADC/SBB cover both incoming CF values; AF is deliberately left untouched for logical ops | No complete CFG-to-pseudocode differential validation. |
+| INC/DEC/NEG | Yes, selected forms | Yes | Yes for selected register forms | Partial: native differential checks all six status flags and CF preservation on 8/16/32/64-bit register forms, but do not compare destination values or parent-register effects | No full decompiler output validation. Memory forms and exhaustive encodings are not covered. |
+| Jcc / SETcc | Yes, selected condition codes | Yes, selected | Yes; all 16 common Jcc predicates use the relevant flag formulas; SETcc writes a byte | Predicate truth tables validated for all 32 CF/PF/ZF/SF/OF combinations | A synthetic CMP/JL byte sequence was traced through Stage-1 to structured pseudocode with both return paths preserved. This is not exhaustive pseudocode differential validation. CMOVcc is explicitly unimplemented because conditional destination semantics were previously dropped. |
+| SHL/SHR/SAR | Yes, selected | Yes, selected | Result only; flags receive an explicit `Unimplemented` marker | No | No; count-zero behavior, CF/OF/PF/AF and width masking need full modeling. |
+| ROL/ROR/RCL/RCR | Yes, selected decode branches | Partial | No; explicit unsupported status | No | No; carry-through rotations and defined/preserved/undefined flags are not fully represented. |
+| MUL/IMUL/DIV/IDIV | Yes, selected | Yes, selected | Partial for two/three-operand IMUL result; implicit double-width forms are explicitly unsupported | No | No; overflow flags and implicit high/quotient/remainder effects remain incomplete. |
+| Flag manipulation: CLC/STC/CMC/CLD/STD | Yes, selected | Selected | Yes, direct flag definitions | IR behavior unit-tested | No full pseudocode check. PUSHF/POPF and LAHF/SAHF are explicitly unsupported. |
+| Address-size override 67h in long mode | Yes | Yes for base, SIB, and absolute disp32 forms | Yes for memory addressing: 32-bit wrap then zero-extension to 64-bit address | IR shape tested; not native memory execution | No. String operations with 67h and segment-base semantics remain unsupported. |
+| REX, legacy prefixes, 15-byte limit | Yes | Tests cover REX invalidation, group-1 ordering and length bound | Selected effects only | No exhaustive prefix validity proof | No. Duplicate and invalid prefix combinations still need a systematic audit. |
+| Legacy SSE/SSE2 | Partial | Selected forms | No general vector IR semantics | No | No. A decoded SIMD mnemonic is not treated as supported unless lifted. |
+| SSE3/SSSE3/SSE4.x, VEX/AVX/AVX2, EVEX/AVX-512, x87/MMX, broad BMI | No verified complete coverage | No complete matrix | No | No | No. These families remain outside the validated subset. |
+
+## Current validation evidence
+
+All executable validation used the Windows Job Object watchdog from the preserved stable install, with a 4 GiB hard job cap. The integrated CPU-only run passed 112 decode tests, 29 lift tests, 14 SSA tests, and 50 decomp tests, plus 1 decomp doctest. Peak job committed memory was 967,364,608 bytes (about 923 MiB); system commit peaked at 44,074,065,920 bytes during that run. `ghidrust-decomp` GPU dependencies remain optional and its module/exports are now correctly gated behind the `gpu` feature so `--no-default-features` tests the CPU pipeline.
+
+Native differential tests in the lift crate currently exercise synthetic scalar instructions, not third-party binaries: ADD/SUB use 9 operand pairs at each of four widths; ADC/SBB use the same pairs at each width and both incoming CF values; AND/OR/XOR/TEST use 6 pairs at each width; INC/DEC/NEG use 10 values at each width and both initial CF states. This is 552 native instruction executions, compared against the lifted IR evaluator. The Jcc table test covers 16 conditions for all 32 combinations of CF/PF/ZF/SF/OF. These are semantic tests for these modeled operations only, not an ISA coverage percentage.
+
+The initial default-feature decomp build attempted the optional WGPU dependency and failed under the cap before tests; the CPU-only rerun avoided that dependency and passed. The CPU Stage-1 path now has one byte-to-pseudocode CMP/JL regression test. Broad end-to-end semantic equivalence and destination-value differential checks remain unverified. The targeted Clippy command did not finish because linting the workspace decoder dependency surfaced eight pre-existing hard errors in unrelated files (allocator raw-pointer API and AArch64 range checks, among others); workspace-wide Clippy therefore remains blocked.
+
+## Architectural references
+
+- [Intel 64 and IA-32 Architectures Software Developer's Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html), particularly Volume 1 flag definitions and Volume 2 instruction entries.
+- [AMD64 Architecture Programmer's Manual](https://docs.amd.com/api/khub/documents/68GKiN0gMEd6bMddsmhPwg/content), particularly Volume 3 instruction descriptions and encoding rules.

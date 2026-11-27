@@ -221,6 +221,7 @@ fn decode_modrm_mem(
 
     // SIB if rm low 3 bits == 4 (without rex_b folded for encoding check)
     let rm_enc = modrm & 7;
+    let addr_regs = if pfx.addr_size { &REGS32 } else { &REGS64 };
     let mut parts = String::new();
     if rm_enc == 4 {
         let sib = cur.get()?;
@@ -229,13 +230,13 @@ fn decode_modrm_mem(
         let base = (sib & 7) | if pfx.rex_b { 8 } else { 0 };
         let mut terms = Vec::new();
         if !(mod_ == 0 && (sib & 7) == 5) {
-            terms.push(REGS64[base as usize].to_string());
+            terms.push(addr_regs[base as usize].to_string());
         }
         if index != 4 {
             if scale == 1 {
-                terms.push(REGS64[index as usize].to_string());
+                terms.push(addr_regs[index as usize].to_string());
             } else {
-                terms.push(format!("{}*{}", REGS64[index as usize], scale));
+                terms.push(format!("{}*{}", addr_regs[index as usize], scale));
             }
         }
         let disp = match mod_ {
@@ -263,15 +264,18 @@ fn decode_modrm_mem(
             parts = format!("[{}]", terms.join("+"));
         }
     } else if mod_ == 0 && rm_enc == 5 {
-        // RIP-relative
+        // In 64-bit address mode this is RIP-relative. With 67h it is the
+        // zero-extended absolute disp32 form.
         let disp = cur.take_imm(4)? as i32 as i64;
-        parts = if disp < 0 {
+        parts = if pfx.addr_size {
+            format!("[0x{:x}]", disp as u32)
+        } else if disp < 0 {
             format!("[rip{}]", sign_hex(disp))
         } else {
             format!("[rip+{}]", sign_hex(disp))
         };
     } else {
-        let base = REGS64[rm as usize];
+        let base = addr_regs[rm as usize];
         match mod_ {
             0 => parts = format!("[{base}]"),
             1 => {
@@ -288,6 +292,9 @@ fn decode_modrm_mem(
     if let Some(seg) = pfx.seg {
         parts = format!("{seg}:{parts}");
     }
+    if pfx.addr_size {
+        parts = format!("addr32:{parts}");
+    }
     Ok((reg, parts))
 }
 
@@ -302,17 +309,35 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
     // prefixes
     loop {
         let b = cur.peek()?;
+        // REX is effective only when it immediately precedes the opcode.
+        // A legacy prefix after a REX byte makes that REX byte ineffective.
+        if matches!(
+            b,
+            0xF0 | 0xF2 | 0xF3 | 0x2E | 0x36 | 0x3E | 0x26 | 0x64 | 0x65 | 0x66 | 0x67
+        ) {
+            pfx.has_rex = false;
+            pfx.rex_w = false;
+            pfx.rex_r = false;
+            pfx.rex_x = false;
+            pfx.rex_b = false;
+        }
         match b {
             0xF0 => {
                 cur.get()?;
                 pfx.lock = true;
+                pfx.rep = false;
+                pfx.repne = false;
             }
             0xF2 => {
                 cur.get()?;
+                pfx.lock = false;
+                pfx.rep = false;
                 pfx.repne = true;
             }
             0xF3 => {
                 cur.get()?;
+                pfx.lock = false;
+                pfx.repne = false;
                 pfx.rep = true;
             }
             0x2E => {
@@ -357,8 +382,10 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
             }
             _ => break,
         }
-        if cur.pos > 15 {
-            return Err(Error::Decode("too many prefixes".into()));
+        if cur.pos >= 15 {
+            return Err(Error::Decode(
+                "instruction exceeds the 15-byte x86 limit".into(),
+            ));
         }
     }
 
@@ -489,15 +516,26 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
                 format!("{accumulator}, {}", sign_hex(immediate)),
             )
         }
-        // ADD r/m8, r8 / AND r8, r/m8.
-        0x00 | 0x22 => {
+        // Byte-width ADD/OR/ADC/SBB/AND/SUB/XOR r/m8, r8 and reverse forms.
+        0x00 | 0x02 | 0x08 | 0x0A | 0x10 | 0x12 | 0x18 | 0x1A | 0x20 | 0x22 | 0x28 | 0x2A
+        | 0x30 | 0x32 => {
             let modrm = cur.get()?;
             let (reg, rm) = decode_modrm_sized(&mut cur, modrm, pfx, true, 1)?;
             let reg = byte_reg_name(reg, pfx.has_rex);
-            if op == 0x00 {
-                ("add".into(), format!("{rm}, {reg}"))
+            let mnemonic = match op & 0xF8 {
+                0x00 => "add",
+                0x08 => "or",
+                0x10 => "adc",
+                0x18 => "sbb",
+                0x20 => "and",
+                0x28 => "sub",
+                0x30 => "xor",
+                _ => unreachable!(),
+            };
+            if op & 0x02 == 0 {
+                (mnemonic.into(), format!("{rm}, {reg}"))
             } else {
-                ("and".into(), format!("{reg}, {rm}"))
+                (mnemonic.into(), format!("{reg}, {rm}"))
             }
         }
         // Arithmetic/logical accumulator with immediate (AL/AX/EAX/RAX).
@@ -829,6 +867,12 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
         0x9D => ("popfq".into(), String::new()),
         // HLT
         0xF4 => ("hlt".into(), String::new()),
+        // Single-bit status/direction flag manipulation.
+        0xF5 => ("cmc".into(), String::new()),
+        0xF8 => ("clc".into(), String::new()),
+        0xF9 => ("stc".into(), String::new()),
+        0xFC => ("cld".into(), String::new()),
+        0xFD => ("std".into(), String::new()),
         // RET
         0xC3 => ("ret".into(), String::new()),
         0xC2 => {
@@ -950,20 +994,38 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
             match op2 {
                 // MOVUPS xmm, xmm/m128 / MOVUPS xmm/m128, xmm
                 0x10 | 0x11 => {
-                    let (xmm, rm) = decode_sse_xmm_rm(&mut cur, pfx)?;
-                    if op2 == 0x10 {
-                        ("movups".into(), format!("{xmm}, {rm}"))
+                    if pfx.op_size && (pfx.rep || pfx.repne) {
+                        return Err(Error::Decode(
+                            "conflicting mandatory prefixes for 0F 10/11".into(),
+                        ));
+                    }
+                    let (mnemonic, width) = if pfx.rep {
+                        ("movss", Some(4))
+                    } else if pfx.repne {
+                        ("movsd", Some(8))
+                    } else if pfx.op_size {
+                        ("movupd", None)
                     } else {
-                        ("movups".into(), format!("{rm}, {xmm}"))
+                        ("movups", None)
+                    };
+                    let (xmm, rm) = decode_sse_xmm_rm_sized(&mut cur, pfx, width)?;
+                    if op2 == 0x10 {
+                        (mnemonic.into(), format!("{xmm}, {rm}"))
+                    } else {
+                        (mnemonic.into(), format!("{rm}, {xmm}"))
                     }
                 }
                 // MOVAPS xmm, xmm/m128 / MOVAPS xmm/m128, xmm
                 0x28 | 0x29 => {
+                    if pfx.rep || pfx.repne {
+                        return Err(Error::Decode("REP/REPNE is not valid on 0F 28/29".into()));
+                    }
                     let (xmm, rm) = decode_sse_xmm_rm(&mut cur, pfx)?;
+                    let mnemonic = if pfx.op_size { "movapd" } else { "movaps" };
                     if op2 == 0x28 {
-                        ("movaps".into(), format!("{xmm}, {rm}"))
+                        (mnemonic.into(), format!("{xmm}, {rm}"))
                     } else {
-                        ("movaps".into(), format!("{rm}, {xmm}"))
+                        (mnemonic.into(), format!("{rm}, {xmm}"))
                     }
                 }
                 // MOVLPS/MOVLPD store the low 64 bits and require memory.
@@ -1511,6 +1573,12 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
         }
         // MOVSQ/MOVSD/MOVSW string move. F3 repeats the selected width.
         0xA5 => {
+            if pfx.addr_size {
+                return Err(Error::Decode(
+                    "64-bit mode address-size override (67h) is not supported for string operands"
+                        .into(),
+                ));
+            }
             let mnemonic = match gp_width(pfx) {
                 8 => "movsq",
                 2 => "movsw",
@@ -1527,8 +1595,22 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
         }
         // REP STOSB and REP STOSW/STOSD/STOSQ. The repeat prefix and width
         // stay in the mnemonic because Instruction has no prefix field.
-        0xAA if pfx.rep => ("rep stosb".into(), String::new()),
+        0xAA if pfx.rep => {
+            if pfx.addr_size {
+                return Err(Error::Decode(
+                    "64-bit mode address-size override (67h) is not supported for string operands"
+                        .into(),
+                ));
+            }
+            ("rep stosb".into(), String::new())
+        }
         0xAB if pfx.rep => {
+            if pfx.addr_size {
+                return Err(Error::Decode(
+                    "64-bit mode address-size override (67h) is not supported for string operands"
+                        .into(),
+                ));
+            }
             let mnemonic = match gp_width(pfx) {
                 8 => "rep stosq",
                 2 => "rep stosw",
@@ -1558,34 +1640,18 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
         }
         // Software interrupt vector.
         0xCD => ("int".into(), format!("{:#x}", cur.get()?)),
-        // OR/XOR r8,r8 forms used with and without a REX prefix.
-        0x08 | 0x0A | 0x20 | 0x28 | 0x2A | 0x30 | 0x32 => {
-            let modrm = cur.get()?;
-            let (reg, rm) = decode_modrm_sized(&mut cur, modrm, pfx, true, 1)?;
-            let mnem = match op {
-                0x08 | 0x0A => "or",
-                0x20 => "and",
-                0x28 | 0x2A => "sub",
-                _ => "xor",
-            };
-            if op == 0x08 || op == 0x20 || op == 0x28 || op == 0x30 {
-                (
-                    mnem.into(),
-                    format!("{rm}, {}", byte_reg_name(reg, pfx.has_rex)),
-                )
-            } else {
-                (
-                    mnem.into(),
-                    format!("{}, {rm}", byte_reg_name(reg, pfx.has_rex)),
-                )
-            }
-        }
         other => {
             return Err(Error::Decode(format!(
                 "unhandled opcode {other:02x} at {address:#x}"
             )));
         }
     };
+
+    if cur.pos > 15 {
+        return Err(Error::Decode(
+            "instruction exceeds the 15-byte x86 limit".into(),
+        ));
+    }
 
     let taken = cur.bytes_taken().to_vec();
     Ok(Instruction {
@@ -1814,6 +1880,70 @@ mod tests {
         // Without REX, the same ModRM reg field names CH, not BPL.
         let legacy = decode_one(&[0x08, 0xe8], 0x2000).unwrap();
         assert_eq!(legacy.operands, "al, ch");
+    }
+
+    #[test]
+    fn legacy_prefix_after_rex_clears_rex_and_last_group1_prefix_wins() {
+        // REX.W is ignored because 66h follows it; this is a 16-bit MOV.
+        let mov16 = decode_one(&[0x48, 0x66, 0x89, 0xc0], 0x1000).unwrap();
+        assert_eq!(mov16.mnemonic, "mov");
+        assert_eq!(mov16.operands, "ax, ax");
+
+        // The last group-1 prefix selects MOVSD (F2), rather than a conflict.
+        let scalar = decode_one(&[0xf3, 0xf2, 0x0f, 0x10, 0xc1], 0x1000).unwrap();
+        assert_eq!(scalar.mnemonic, "movsd");
+        assert_eq!(scalar.operands, "xmm0, xmm1");
+    }
+
+    #[test]
+    fn decode_scalar_and_packed_sse_move_prefix_forms() {
+        let movss = decode_one(&[0xf3, 0x0f, 0x10, 0x00], 0x1000).unwrap();
+        assert_eq!(movss.mnemonic, "movss");
+        assert_eq!(movss.operands, "xmm0, dword ptr [rax]");
+
+        let movsd = decode_one(&[0xf2, 0x0f, 0x11, 0x4c, 0x24, 0x08], 0x1000).unwrap();
+        assert_eq!(movsd.mnemonic, "movsd");
+        assert_eq!(movsd.operands, "qword ptr [rsp+0x8], xmm1");
+
+        let movupd = decode_one(&[0x66, 0x0f, 0x10, 0xc1], 0x1000).unwrap();
+        assert_eq!(movupd.mnemonic, "movupd");
+        assert_eq!(movupd.operands, "xmm0, xmm1");
+
+        let movapd = decode_one(&[0x66, 0x0f, 0x28, 0xc1], 0x1000).unwrap();
+        assert_eq!(movapd.mnemonic, "movapd");
+    }
+
+    #[test]
+    fn decodes_32_bit_address_override_in_long_mode() {
+        let base = decode_one(&[0x67, 0x48, 0x8b, 0x00], 0x1000).unwrap();
+        assert_eq!(base.operands, "rax, addr32:[eax]");
+
+        let sib = decode_one(&[0x67, 0x48, 0x8b, 0x04, 0x88], 0x1000).unwrap();
+        assert_eq!(sib.operands, "rax, addr32:[eax+ecx*4]");
+
+        let absolute =
+            decode_one(&[0x67, 0x48, 0x8b, 0x05, 0x78, 0x56, 0x34, 0x12], 0x1000).unwrap();
+        assert_eq!(absolute.operands, "rax, addr32:[0x12345678]");
+
+        // An address-size prefix has no effect on a register-only instruction.
+        let nop = decode_one(&[0x67, 0x90], 0x1000).unwrap();
+        assert_eq!(nop.mnemonic, "nop");
+    }
+
+    #[test]
+    fn enforces_the_architectural_15_byte_instruction_limit() {
+        let mut max_len = vec![0x66; 14];
+        max_len.push(0x90);
+        let decoded = decode_one(&max_len, 0x1000).unwrap();
+        assert_eq!(decoded.length, 15);
+
+        let mut too_many_prefixes = vec![0x66; 15];
+        too_many_prefixes.push(0x90);
+        assert!(decode_one(&too_many_prefixes, 0x1000).is_err());
+
+        let mut too_long_immediate = vec![0x66; 14];
+        too_long_immediate.extend_from_slice(&[0xb8, 0x00, 0x00]);
+        assert!(decode_one(&too_long_immediate, 0x1000).is_err());
     }
 
     #[test]

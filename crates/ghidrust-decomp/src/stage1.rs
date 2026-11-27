@@ -1161,6 +1161,29 @@ mod tests {
     }
 
     #[test]
+    fn machine_code_signed_compare_reaches_structured_pseudocode() {
+        // cmp eax, 0; jl target; return 1; target: return 2
+        let bytes = [
+            0x83, 0xf8, 0x00, 0x7c, 0x06, 0xb8, 0x01, 0x00, 0x00, 0x00, 0xc3, 0xb8, 0x02, 0x00,
+            0x00, 0x00, 0xc3,
+        ];
+        let rep = stage1_bytes(&bytes, 0x3000, "signed_compare");
+        let text = &rep.pseudo_c;
+        assert!(
+            text.contains("if ("),
+            "signed Jcc should form a condition:\n{text}"
+        );
+        assert!(
+            text.contains("0x1") && text.contains("0x2"),
+            "both paths must survive:\n{text}"
+        );
+        assert!(
+            !text.contains("unimplemented"),
+            "the supported CMP/JL path must not fall back silently:\n{text}"
+        );
+    }
+
+    #[test]
     fn stage1_loop_produces_while_or_for() {
         // Synthetic: reuse the structure-crate back-edge shape by
         // hand-building the instruction sequence, then wrap in a Stage-0

@@ -464,6 +464,29 @@ pub fn const_fold(func: &mut SsaFunction) -> usize {
                 } else {
                     (1u64 << (width * 8)) - 1
                 };
+                let signed_value = |value: u64, bytes: u32| -> i128 {
+                    let bits = bytes.clamp(1, 8) * 8;
+                    let value_mask = if bits == 64 {
+                        u64::MAX
+                    } else {
+                        (1u64 << bits) - 1
+                    };
+                    let value = value & value_mask;
+                    if value & (1u64 << (bits - 1)) != 0 {
+                        (value as i128) - (1i128 << bits)
+                    } else {
+                        value as i128
+                    }
+                };
+                let unsigned_value = |value: u64, bytes: u32| -> u64 {
+                    let bits = bytes.clamp(1, 8) * 8;
+                    let operand_mask = if bits == 64 {
+                        u64::MAX
+                    } else {
+                        (1u64 << bits) - 1
+                    };
+                    value & operand_mask
+                };
                 let folded = match op.opcode {
                     OpCode::IntAdd => match (a_const, b_const) {
                         (Some(a), Some(b)) => Some(a.wrapping_add(b) & mask),
@@ -494,35 +517,99 @@ pub fn const_fold(func: &mut SsaFunction) -> usize {
                         _ => None,
                     },
                     OpCode::IntSRight => match (a_const, b_const) {
-                        (Some(a), Some(b)) if b < 64 => {
-                            Some((((a as i64).wrapping_shr(b as u32)) as u64) & mask)
-                        }
+                        (Some(a), Some(b)) if b < 64 => Some(
+                            ((signed_value(a, op.inputs[0].varnode().size) >> (b as u32)) as u64)
+                                & mask,
+                        ),
                         _ => None,
                     },
                     OpCode::IntNegate => a_const.map(|a| (0u64.wrapping_sub(a)) & mask),
                     OpCode::IntNot => a_const.map(|a| (!a) & mask),
                     OpCode::IntEqual => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if a == b { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if unsigned_value(a, op.inputs[0].varnode().size)
+                                == unsigned_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
                         _ => None,
                     },
                     OpCode::IntNotEqual => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if a != b { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if unsigned_value(a, op.inputs[0].varnode().size)
+                                != unsigned_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
                         _ => None,
                     },
                     OpCode::IntLess => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if a < b { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if unsigned_value(a, op.inputs[0].varnode().size)
+                                < unsigned_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
                         _ => None,
                     },
                     OpCode::IntLessEqual => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if a <= b { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if unsigned_value(a, op.inputs[0].varnode().size)
+                                <= unsigned_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
                         _ => None,
                     },
                     OpCode::IntSLess => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if (a as i64) < (b as i64) { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if signed_value(a, op.inputs[0].varnode().size)
+                                < signed_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
                         _ => None,
                     },
                     OpCode::IntSLessEqual => match (a_const, b_const) {
-                        (Some(a), Some(b)) => Some(if (a as i64) <= (b as i64) { 1 } else { 0 }),
+                        (Some(a), Some(b)) => Some(
+                            if signed_value(a, op.inputs[0].varnode().size)
+                                <= signed_value(b, op.inputs[1].varnode().size)
+                            {
+                                1
+                            } else {
+                                0
+                            },
+                        ),
+                        _ => None,
+                    },
+                    OpCode::BoolAnd => match (a_const, b_const) {
+                        (Some(a), Some(b)) => Some(u64::from(a != 0 && b != 0)),
+                        _ => None,
+                    },
+                    OpCode::BoolOr => match (a_const, b_const) {
+                        (Some(a), Some(b)) => Some(u64::from(a != 0 || b != 0)),
+                        _ => None,
+                    },
+                    OpCode::BoolNegate => a_const.map(|a| u64::from(a == 0)),
+                    OpCode::Subpiece => match (a_const, b_const) {
+                        (Some(a), Some(byte_offset)) if byte_offset < 8 => {
+                            Some((a >> (byte_offset * 8)) & mask)
+                        }
                         _ => None,
                     },
                     OpCode::IntZExt | OpCode::IntSExt | OpCode::Copy | OpCode::Cast => {
@@ -992,6 +1079,70 @@ mod tests {
             .find(|o| o.opcode == OpCode::Return)
             .expect("return");
         assert_eq!(ret.inputs[0].as_const(), Some(0x120));
+    }
+
+    #[test]
+    fn const_fold_uses_operand_width_for_signed_comparisons_and_flags() {
+        let out = SsaValue {
+            space: AddrSpace::Unique,
+            offset: 0,
+            size: 1,
+            version: 1,
+        };
+        let mut func = SsaFunction {
+            blocks: vec![SsaBlock {
+                ops: vec![SsaOp {
+                    opcode: OpCode::IntSLess,
+                    output: Some(out),
+                    inputs: vec![
+                        SsaOperand::Const(Varnode::constant(0x80, 1)),
+                        SsaOperand::Const(Varnode::constant(0, 1)),
+                    ],
+                    note: None,
+                }],
+                ..SsaBlock::default()
+            }],
+            ..SsaFunction::default()
+        };
+        assert!(const_fold(&mut func) > 0);
+        assert_eq!(func.blocks[0].ops[0].inputs[0].as_const(), Some(1));
+    }
+
+    #[test]
+    fn const_fold_masks_unsigned_operands_and_sign_extends_narrow_shifts() {
+        let make_op = |opcode, offset, left, left_size, right, right_size, out_size| SsaOp {
+            opcode,
+            output: Some(SsaValue {
+                space: AddrSpace::Unique,
+                offset,
+                size: out_size,
+                version: 1,
+            }),
+            inputs: vec![
+                SsaOperand::Const(Varnode::constant(left, left_size)),
+                SsaOperand::Const(Varnode::constant(right, right_size)),
+            ],
+            note: None,
+        };
+        let mut func = SsaFunction {
+            blocks: vec![SsaBlock {
+                ops: vec![
+                    make_op(OpCode::IntLess, 0, 0x100, 1, 1, 1, 1),
+                    make_op(OpCode::IntEqual, 1, 0x100, 1, 0, 1, 1),
+                    make_op(OpCode::IntSRight, 2, 0x80, 1, 1, 1, 1),
+                    make_op(OpCode::Subpiece, 3, 0x1234_5678, 4, 1, 1, 1),
+                ],
+                ..SsaBlock::default()
+            }],
+            ..SsaFunction::default()
+        };
+        assert!(const_fold(&mut func) > 0);
+        let constants: Vec<_> = func.blocks[0]
+            .ops
+            .iter()
+            .map(|op| op.inputs[0].as_const().expect("folded constant"))
+            .collect();
+        assert_eq!(constants, vec![1, 1, 0xc0, 0x56]);
     }
 
     #[test]

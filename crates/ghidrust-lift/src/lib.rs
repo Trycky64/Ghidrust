@@ -8,8 +8,9 @@
 //! # Design
 //!
 //! * Registers are mapped to a stable numeric id in [`AddrSpace::Register`] via
-//!   [`X86Reg`]. Sub-registers reuse the parent id with a smaller `Varnode.size`
-//! * Flags (`ZF`/`CF`/`SF`/`OF`/`PF`) live at reserved offsets in
+//!   [`X86Reg`]. Sub-register writes are only partially modeled; in particular,
+//!   full zero-extension/merge behavior is not yet complete.
+//! * Flags (`CF`/`PF`/`AF`/`ZF`/`SF`/`OF`/`DF`) live at reserved offsets in
 //!   [`AddrSpace::Register`] with size 1 so they participate in later
 //!   dataflow just like any other varnode.
 //! * Memory operands (`[base]`, `[base+disp]`, `[rip+disp]`) parse to
@@ -82,6 +83,12 @@ pub fn of() -> Varnode {
 }
 pub fn pf() -> Varnode {
     vn_flag(flag_off::PF)
+}
+pub fn af() -> Varnode {
+    vn_flag(flag_off::AF)
+}
+fn df() -> Varnode {
+    vn_flag(flag_off::DF)
 }
 
 fn parse_reg(name: &str) -> Option<(X86Reg, u32)> {
@@ -195,6 +202,8 @@ pub struct MemOperand {
     pub scale: u32,
     pub rip_relative: bool,
     pub displacement: i64,
+    /// Effective-address width (4 for long-mode 67h, otherwise 8).
+    pub address_size: u32,
     /// Access width in bytes (defaults 8 when the mnemonic is 64-bit; caller may override).
     pub size: u32,
 }
@@ -217,6 +226,11 @@ pub fn parse_mem(op: &str) -> Option<MemOperand> {
         (None, s.as_str())
     };
 
+    let (has_addr32, rest) = if let Some(rest) = rest.strip_prefix("addr32:") {
+        (true, rest)
+    } else {
+        (false, rest)
+    };
     let (segment, rest) = if let Some(rest) = rest.strip_prefix("fs:") {
         (Some("fs".to_string()), rest)
     } else if let Some(rest) = rest.strip_prefix("gs:") {
@@ -264,6 +278,7 @@ pub fn parse_mem(op: &str) -> Option<MemOperand> {
     let mut base: Option<X86Reg> = None;
     let mut index: Option<X86Reg> = None;
     let mut scale: u32 = 1;
+    let mut address_size = if has_addr32 { 4 } else { 8 };
     let mut rip_relative = false;
     let mut displacement: i64 = 0;
     for (sign, tok) in tokens {
@@ -271,7 +286,8 @@ pub fn parse_mem(op: &str) -> Option<MemOperand> {
         if let Some((r_tok, scale_tok)) = tok.split_once('*') {
             let r_tok = r_tok.trim();
             let scale_tok = scale_tok.trim();
-            let (r, _) = parse_reg(r_tok)?;
+            let (r, width) = parse_reg(r_tok)?;
+            address_size = width;
             let s: u32 = scale_tok.parse().ok()?;
             if index.is_some() {
                 return None;
@@ -284,7 +300,8 @@ pub fn parse_mem(op: &str) -> Option<MemOperand> {
             rip_relative = true;
             continue;
         }
-        if let Some((r, _)) = parse_reg(&tok) {
+        if let Some((r, width)) = parse_reg(&tok) {
+            address_size = width;
             if base.is_none() {
                 base = Some(r);
             } else if index.is_none() {
@@ -310,6 +327,7 @@ pub fn parse_mem(op: &str) -> Option<MemOperand> {
         scale,
         rip_relative,
         displacement,
+        address_size,
         size: size_hint.unwrap_or(8),
     })
 }
@@ -395,8 +413,8 @@ fn is_setcc(mnem: &str) -> bool {
 
 /// Convert a `jcc` mnemonic into the flag combination that drives it. Returns
 /// a sequence of ops producing a 1-byte bool in a fresh unique varnode, plus
-/// the varnode itself. This is a "small enough" model: exact flag-set from
-/// `cmp` / `test` is left for the SSA/copy-prop layer.
+/// the varnode itself. The predicate is tested over all combinations of the
+/// five status flags it consumes; correctness still depends on producer flags.
 fn jcc_condition(mnem: &str, unique_id: &mut u64) -> (Vec<PcodeOp>, Varnode) {
     let mut ops = Vec::new();
     let out = Varnode::unique(*unique_id, 1);
@@ -537,7 +555,7 @@ fn mem_address_ops(
     insn_len: u8,
 ) -> (Vec<PcodeOp>, Varnode) {
     let mut ops = Vec::new();
-    let addr_size = 8u32;
+    let addr_size = mem.address_size;
     if mem.rip_relative {
         let effective = insn_addr
             .wrapping_add(insn_len as u64)
@@ -581,19 +599,31 @@ fn mem_address_ops(
         running = combined;
     }
 
-    if mem.displacement == 0 {
-        return (ops, running);
+    let effective = if mem.displacement == 0 {
+        running
+    } else {
+        let out = ctx.take_unique(addr_size);
+        ops.push(PcodeOp::new(
+            OpCode::IntAdd,
+            Some(out.clone()),
+            vec![
+                running,
+                Varnode::constant(mem.displacement as u64, addr_size),
+            ],
+        ));
+        out
+    };
+    if addr_size == 4 {
+        let out = ctx.take_unique(8);
+        ops.push(PcodeOp::new(
+            OpCode::IntZExt,
+            Some(out.clone()),
+            vec![effective],
+        ));
+        (ops, out)
+    } else {
+        (ops, effective)
     }
-    let out = ctx.take_unique(addr_size);
-    ops.push(PcodeOp::new(
-        OpCode::IntAdd,
-        Some(out.clone()),
-        vec![
-            running,
-            Varnode::constant(mem.displacement as u64, addr_size),
-        ],
-    ));
-    (ops, out)
 }
 
 fn load_from(
@@ -621,28 +651,225 @@ fn store_to(
     ops
 }
 
-fn lift_arith_flags(dst: Varnode, opcode: OpCode) -> Vec<PcodeOp> {
-    // Very small flag model: after any arithmetic set ZF = (dst == 0),
-    // SF = high-bit(dst). CF/OF are left to the SSA layer for now.
-    let width = dst.size;
+/// Emit the six arithmetic status flags for the scalar ADD/SUB/logical
+/// operations. `lhs` and `rhs` must be snapshots taken before `result` is
+/// written (register operands otherwise alias the destination in SSA).
+fn lift_scalar_status_flags(
+    ctx: &mut LiftCtx,
+    lhs: Varnode,
+    rhs: Varnode,
+    result: Varnode,
+    opcode: OpCode,
+) -> Vec<PcodeOp> {
+    lift_scalar_status_flags_with_carry(ctx, lhs, rhs, result, opcode, None)
+}
+
+fn lift_scalar_status_flags_with_carry(
+    ctx: &mut LiftCtx,
+    lhs: Varnode,
+    rhs: Varnode,
+    result: Varnode,
+    opcode: OpCode,
+    carry_in: Option<Varnode>,
+) -> Vec<PcodeOp> {
+    let width = result.size;
     let zero = Varnode::constant(0, width);
-    let mut out = Vec::new();
-    out.push(
-        PcodeOp::new(OpCode::IntEqual, Some(zf()), vec![dst.clone(), zero]).with_note(
-            match opcode {
-                OpCode::IntSub => "cmp/sub sets zf",
-                OpCode::IntAnd => "test/and sets zf",
-                _ => "arith sets zf",
-            },
+    let mut ops = vec![
+        PcodeOp::new(
+            OpCode::IntEqual,
+            Some(zf()),
+            vec![result.clone(), zero.clone()],
         ),
-    );
-    // sf = signed-less-than(dst, 0)
-    out.push(PcodeOp::new(
-        OpCode::IntSLess,
-        Some(sf()),
-        vec![dst, Varnode::constant(0, width)],
+        PcodeOp::new(
+            OpCode::IntSLess,
+            Some(sf()),
+            vec![result.clone(), zero.clone()],
+        ),
+    ];
+
+    // PF is even parity of the low result byte. Fold the byte to one bit.
+    let parity = ctx.take_unique(1);
+    ops.push(PcodeOp::new(
+        OpCode::Subpiece,
+        Some(parity.clone()),
+        vec![result.clone(), Varnode::constant(0, 1)],
     ));
-    out
+    for shift in [4u64, 2, 1] {
+        let folded = ctx.take_unique(1);
+        let shifted = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::IntRight,
+            Some(shifted.clone()),
+            vec![parity.clone(), Varnode::constant(shift, 1)],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::IntXor,
+            Some(folded.clone()),
+            vec![parity.clone(), shifted],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::Copy,
+            Some(parity.clone()),
+            vec![folded],
+        ));
+    }
+    let low_bit = ctx.take_unique(1);
+    ops.push(PcodeOp::new(
+        OpCode::IntAnd,
+        Some(low_bit.clone()),
+        vec![parity, Varnode::constant(1, 1)],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntEqual,
+        Some(pf()),
+        vec![low_bit, Varnode::constant(0, 1)],
+    ));
+
+    let logical = matches!(opcode, OpCode::IntAnd | OpCode::IntOr | OpCode::IntXor);
+    if logical {
+        ops.push(PcodeOp::new(
+            OpCode::Copy,
+            Some(cf()),
+            vec![Varnode::constant(0, 1)],
+        ));
+        ops.push(PcodeOp::new(
+            OpCode::Copy,
+            Some(of()),
+            vec![Varnode::constant(0, 1)],
+        ));
+        // AF is architecturally undefined for logical instructions; leave it
+        // untouched so consumers do not mistake an invented value for truth.
+        return ops;
+    }
+
+    let subtract = opcode == OpCode::IntSub;
+    let carry = if let Some(cin) = carry_in {
+        let partial = ctx.take_unique(width);
+        ops.push(PcodeOp::new(
+            opcode,
+            Some(partial.clone()),
+            vec![lhs.clone(), rhs.clone()],
+        ));
+        let carry_wide = ctx.take_unique(width);
+        ops.push(PcodeOp::new(
+            OpCode::IntZExt,
+            Some(carry_wide.clone()),
+            vec![cin],
+        ));
+        let first = ctx.take_unique(1);
+        let second = ctx.take_unique(1);
+        if subtract {
+            ops.push(PcodeOp::new(
+                OpCode::IntLess,
+                Some(first.clone()),
+                vec![lhs.clone(), rhs.clone()],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntLess,
+                Some(second.clone()),
+                vec![partial, carry_wide],
+            ));
+        } else {
+            ops.push(PcodeOp::new(
+                OpCode::IntLess,
+                Some(first.clone()),
+                vec![partial.clone(), lhs.clone()],
+            ));
+            ops.push(PcodeOp::new(
+                OpCode::IntLess,
+                Some(second.clone()),
+                vec![result.clone(), partial],
+            ));
+        }
+        let combined = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::BoolOr,
+            Some(combined.clone()),
+            vec![first, second],
+        ));
+        combined
+    } else {
+        let carry = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::IntLess,
+            Some(carry.clone()),
+            if subtract {
+                vec![lhs.clone(), rhs.clone()]
+            } else {
+                vec![result.clone(), lhs.clone()]
+            },
+        ));
+        carry
+    };
+    ops.push(PcodeOp::new(OpCode::Copy, Some(cf()), vec![carry]));
+
+    // AF = bit 4 of lhs ^ rhs ^ result. For ADD/SUB this is the nibble carry.
+    let xor_lr = ctx.take_unique(width);
+    ops.push(PcodeOp::new(
+        OpCode::IntXor,
+        Some(xor_lr.clone()),
+        vec![lhs.clone(), rhs.clone()],
+    ));
+    let xor_all = ctx.take_unique(width);
+    ops.push(PcodeOp::new(
+        OpCode::IntXor,
+        Some(xor_all.clone()),
+        vec![xor_lr, result.clone()],
+    ));
+    let af_bit = ctx.take_unique(width);
+    ops.push(PcodeOp::new(
+        OpCode::IntAnd,
+        Some(af_bit.clone()),
+        vec![xor_all, Varnode::constant(0x10, width)],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntNotEqual,
+        Some(af()),
+        vec![af_bit, zero],
+    ));
+
+    // OF uses sign(lhs), sign(rhs), and sign(result); all booleans are 0/1.
+    let sign_l = ctx.take_unique(1);
+    let sign_r = ctx.take_unique(1);
+    let sign_out = ctx.take_unique(1);
+    for (out, value) in [(&sign_l, &lhs), (&sign_r, &rhs), (&sign_out, &result)] {
+        ops.push(PcodeOp::new(
+            OpCode::IntSLess,
+            Some(out.clone()),
+            vec![value.clone(), Varnode::constant(0, width)],
+        ));
+    }
+    let signs_differ = ctx.take_unique(1);
+    let result_differs = ctx.take_unique(1);
+    ops.push(PcodeOp::new(
+        OpCode::IntNotEqual,
+        Some(signs_differ.clone()),
+        vec![sign_l.clone(), sign_r],
+    ));
+    ops.push(PcodeOp::new(
+        OpCode::IntNotEqual,
+        Some(result_differs.clone()),
+        vec![sign_l, sign_out],
+    ));
+    let overflow_first = if subtract {
+        signs_differ
+    } else {
+        let same_sign = ctx.take_unique(1);
+        ops.push(PcodeOp::new(
+            OpCode::BoolNegate,
+            Some(same_sign.clone()),
+            vec![signs_differ],
+        ));
+        same_sign
+    };
+    let overflow = ctx.take_unique(1);
+    ops.push(PcodeOp::new(
+        OpCode::BoolAnd,
+        Some(overflow.clone()),
+        vec![overflow_first, result_differs],
+    ));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(of()), vec![overflow]));
+    ops
 }
 
 /// Lift a single decoded instruction to zero or more pcode-like ops.
@@ -706,10 +933,14 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         "pushfq" => {
             // Push RFLAGS (8 bytes). We don't model individual flag bit
             // packing — the SSA reads of ZF/CF/… stay untouched.
-            return vec![PcodeOp::new(OpCode::Push, None, vec![]).with_note("pushfq")];
+            return vec![PcodeOp::unimplemented(
+                "pushfq: RFLAGS packing is not modeled",
+            )];
         }
         "popfq" => {
-            return vec![PcodeOp::new(OpCode::Pop, None, vec![]).with_note("popfq")];
+            return vec![PcodeOp::unimplemented(
+                "popfq: RFLAGS unpacking is not modeled",
+            )];
         }
         "syscall" => {
             // Modeled as an indirect call for now (result in rax after).
@@ -732,12 +963,44 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         "pause" => {
             return vec![PcodeOp::new(OpCode::Nop, None, vec![]).with_note("pause")];
         }
-        "clc" | "stc" | "cld" | "std" | "cmc" => {
-            return vec![PcodeOp::new(OpCode::Nop, None, vec![]).with_note(mnem)];
+        "clc" => {
+            return vec![PcodeOp::new(
+                OpCode::Copy,
+                Some(cf()),
+                vec![Varnode::constant(0, 1)],
+            )]
+        }
+        "stc" => {
+            return vec![PcodeOp::new(
+                OpCode::Copy,
+                Some(cf()),
+                vec![Varnode::constant(1, 1)],
+            )]
+        }
+        "cmc" => return vec![PcodeOp::new(OpCode::BoolNegate, Some(cf()), vec![cf()])],
+        "cld" => {
+            return vec![PcodeOp::new(
+                OpCode::Copy,
+                Some(df()),
+                vec![Varnode::constant(0, 1)],
+            )]
+        }
+        "std" => {
+            return vec![PcodeOp::new(
+                OpCode::Copy,
+                Some(df()),
+                vec![Varnode::constant(1, 1)],
+            )]
+        }
+        "lahf" | "sahf" => {
+            return vec![PcodeOp::unimplemented(format!(
+                "{mnem}: AH/RFLAGS transfer is not modeled"
+            ))];
         }
         "xchg" => {
             if parts.len() >= 2 {
-                if let (Some((a, asz)), Some((b, bsz))) = (parse_reg(&parts[0]), parse_reg(&parts[1]))
+                if let (Some((a, asz)), Some((b, bsz))) =
+                    (parse_reg(&parts[0]), parse_reg(&parts[1]))
                 {
                     let sz = asz.min(bsz);
                     let va = a.as_varnode(sz);
@@ -822,7 +1085,39 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                 }
             }
         }
+        "adc" | "sbb" if parts.len() == 2 => {
+            if let Some(ops) = lift_adc_sbb(
+                ctx,
+                mnem == "sbb",
+                parts[0],
+                parts[1],
+                addr,
+                len,
+                &insn.operands,
+            ) {
+                return ops;
+            }
+        }
         "add" | "sub" | "and" | "or" | "xor" if parts.len() == 2 => {
+            if mnem == "xor" && parts[0].eq_ignore_ascii_case(parts[1]) {
+                if let Some((reg, size)) = parse_reg(parts[0]) {
+                    let dst = reg.as_varnode(size);
+                    let zero = Varnode::constant(0, size);
+                    let mut ops = vec![PcodeOp::new(
+                        OpCode::IntXor,
+                        Some(dst.clone()),
+                        vec![dst.clone(), dst],
+                    )];
+                    ops.extend(lift_scalar_status_flags(
+                        ctx,
+                        zero.clone(),
+                        zero.clone(),
+                        zero,
+                        OpCode::IntXor,
+                    ));
+                    return ops;
+                }
+            }
             let opcode = match mnem {
                 "add" => OpCode::IntAdd,
                 "sub" => OpCode::IntSub,
@@ -859,6 +1154,7 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         "inc" | "dec" if parts.len() == 1 => {
             if let Some((reg, size)) = parse_reg(parts[0]) {
                 let dst = reg.as_varnode(size);
+                let lhs = ctx.take_unique(size);
                 let one = Varnode::constant(1, size);
                 let opcode = if mnem == "inc" {
                     OpCode::IntAdd
@@ -866,22 +1162,33 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                     OpCode::IntSub
                 };
                 let mut ops = vec![
-                    PcodeOp::new(opcode, Some(dst.clone()), vec![dst.clone(), one])
+                    PcodeOp::new(OpCode::Copy, Some(lhs.clone()), vec![dst.clone()]),
+                    PcodeOp::new(opcode, Some(dst.clone()), vec![lhs.clone(), one.clone()])
                         .with_note(format!("{} {}", mnem, insn.operands)),
                 ];
-                ops.extend(lift_arith_flags(dst, opcode));
+                let mut flags = lift_scalar_status_flags(ctx, lhs, one, dst, opcode);
+                flags.retain(|op| op.output.as_ref().map(|v| v.offset) != Some(flag_off::CF));
+                ops.extend(flags);
                 return ops;
             }
         }
         "neg" if parts.len() == 1 => {
             if let Some((reg, size)) = parse_reg(parts[0]) {
                 let dst = reg.as_varnode(size);
-                let mut ops =
-                    vec![
-                        PcodeOp::new(OpCode::IntNegate, Some(dst.clone()), vec![dst.clone()])
-                            .with_note(format!("neg {}", insn.operands)),
-                    ];
-                ops.extend(lift_arith_flags(dst, OpCode::IntSub));
+                let rhs = ctx.take_unique(size);
+                let zero = Varnode::constant(0, size);
+                let mut ops = vec![
+                    PcodeOp::new(OpCode::Copy, Some(rhs.clone()), vec![dst.clone()]),
+                    PcodeOp::new(OpCode::IntNegate, Some(dst.clone()), vec![rhs.clone()])
+                        .with_note(format!("neg {}", insn.operands)),
+                ];
+                ops.extend(lift_scalar_status_flags(
+                    ctx,
+                    zero,
+                    rhs,
+                    dst,
+                    OpCode::IntSub,
+                ));
                 return ops;
             }
         }
@@ -915,7 +1222,9 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                     vec![dst_vn.clone(), src_vn],
                 )
                 .with_note(format!("{} {}", mnem, insn.operands))];
-                ops.extend(lift_arith_flags(dst_vn, OpCode::IntMult));
+                ops.push(PcodeOp::unimplemented(
+                    "imul: overflow flags are not modeled",
+                ));
                 return ops;
             }
             if let (Some((dst, dsz)), Some(mem)) = (parse_reg(parts[0]), parse_mem(parts[1])) {
@@ -929,7 +1238,9 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                     )
                     .with_note(format!("{} {}", mnem, insn.operands)),
                 );
-                ops.extend(lift_arith_flags(dst_vn, OpCode::IntMult));
+                ops.push(PcodeOp::unimplemented(
+                    "imul: overflow flags are not modeled",
+                ));
                 return ops;
             }
         }
@@ -950,7 +1261,9 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                         )
                         .with_note(format!("imul {}", insn.operands)),
                     );
-                    ops.extend(lift_arith_flags(dst_vn, OpCode::IntMult));
+                    ops.push(PcodeOp::unimplemented(
+                        "imul: overflow flags are not modeled",
+                    ));
                     return ops;
                 } else {
                     return vec![PcodeOp::unimplemented(format!("imul {}", insn.operands))];
@@ -962,7 +1275,9 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
                     vec![src_vn, Varnode::constant(imm, dsz)],
                 )
                 .with_note(format!("imul {}", insn.operands))];
-                ops.extend(lift_arith_flags(dst_vn, OpCode::IntMult));
+                ops.push(PcodeOp::unimplemented(
+                    "imul: overflow flags are not modeled",
+                ));
                 return ops;
             }
         }
@@ -971,48 +1286,10 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         // conservatively update rax with the low half and drop rdx so
         // Stage-1 doesn't fabricate a phantom def.
         "imul" | "mul" | "idiv" | "div" if parts.len() == 1 => {
-            let op_int = match mnem {
-                "mul" => OpCode::IntMult,
-                "imul" => OpCode::IntMult,
-                "div" => OpCode::IntDiv,
-                "idiv" => OpCode::IntSDiv,
-                _ => unreachable!(),
-            };
-            let src_size_hint = parse_reg(parts[0])
-                .map(|(_, s)| s)
-                .or_else(|| parse_mem(parts[0]).map(|m| m.size))
-                .unwrap_or(8);
-            let rax = X86Reg::Rax.as_varnode(src_size_hint);
-            let (rhs_ops, rhs_vn) = if let Some((r, sz)) = parse_reg(parts[0]) {
-                (Vec::new(), r.as_varnode(sz))
-            } else if let Some(mem) = parse_mem(parts[0]) {
-                load_from(ctx, &mem, mem.size, addr, len)
-            } else {
-                return vec![PcodeOp::unimplemented(format!(
-                    "{} {}",
-                    mnem, insn.operands
-                ))];
-            };
-            let mut ops = rhs_ops;
-            ops.push(
-                PcodeOp::new(op_int, Some(rax.clone()), vec![rax.clone(), rhs_vn.clone()])
-                    .with_note(format!("{} {}", mnem, insn.operands)),
-            );
-            // For div/idiv, model rdx receiving the remainder.
-            if matches!(mnem, "div" | "idiv") {
-                let rdx = X86Reg::Rdx.as_varnode(src_size_hint);
-                let rem_op = if mnem == "idiv" {
-                    OpCode::IntSRem
-                } else {
-                    OpCode::IntRem
-                };
-                ops.push(
-                    PcodeOp::new(rem_op, Some(rdx), vec![rax.clone(), rhs_vn])
-                        .with_note(format!("{} rdx", mnem)),
-                );
-            }
-            ops.extend(lift_arith_flags(rax, op_int));
-            return ops;
+            return vec![PcodeOp::unimplemented(format!(
+                "{mnem} {}: implicit double-width result and flags are not modeled",
+                insn.operands
+            ))];
         }
         // CMOVcc r, r/m — modeled as a conditional Copy from source to dst,
         // guarded by the same flag lattice the jcc form uses. We emit the
@@ -1023,29 +1300,10 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         // simple with a Copy + Unimplemented "predicated" note so DCE can
         // still walk it. 's real MULTIEQUAL is a follow-up.
         m if is_cmov(m) => {
-            let jcc_form = format!("j{}", &m[4..]);
-            let (mut cond_ops, _cond_vn) = jcc_condition(&jcc_form, &mut ctx.unique_id);
-            let out_ops = if parts.len() == 2 {
-                let (dst_vn, src_vn) = if let (Some((d, dsz)), Some((s, _))) =
-                    (parse_reg(parts[0]), parse_reg(parts[1]))
-                {
-                    (d.as_varnode(dsz), s.as_varnode(dsz))
-                } else if let (Some((d, dsz)), Some(mem)) =
-                    (parse_reg(parts[0]), parse_mem(parts[1]))
-                {
-                    let (load_ops, v) = load_from(ctx, &mem, dsz, addr, len);
-                    cond_ops.extend(load_ops);
-                    (d.as_varnode(dsz), v)
-                } else {
-                    return vec![PcodeOp::unimplemented(format!("{} {}", m, insn.operands))];
-                };
-                vec![PcodeOp::new(OpCode::Copy, Some(dst_vn), vec![src_vn])
-                    .with_note(format!("{} {}", m, insn.operands))]
-            } else {
-                vec![PcodeOp::unimplemented(format!("{} {}", m, insn.operands))]
-            };
-            cond_ops.extend(out_ops);
-            return cond_ops;
+            return vec![PcodeOp::unimplemented(format!(
+                "{m} {}: conditional destination semantics are not modeled",
+                insn.operands
+            ))];
         }
         // SETcc r/m8 — condition + Copy to a byte destination.
         m if is_setcc(m) => {
@@ -1317,6 +1575,80 @@ fn lift_mov(
     None
 }
 
+fn lift_adc_sbb(
+    ctx: &mut LiftCtx,
+    subtract: bool,
+    dst: &str,
+    src: &str,
+    addr: u64,
+    len: u8,
+    raw: &str,
+) -> Option<Vec<PcodeOp>> {
+    let (reg, width) = parse_reg(dst)?;
+    let destination = reg.as_varnode(width);
+    let lhs = ctx.take_unique(width);
+    let mut ops = vec![PcodeOp::new(
+        OpCode::Copy,
+        Some(lhs.clone()),
+        vec![destination.clone()],
+    )];
+    let rhs_value = if let Some((src_reg, src_width)) = parse_reg(src) {
+        let snapshot = ctx.take_unique(width);
+        ops.push(PcodeOp::new(
+            OpCode::Copy,
+            Some(snapshot.clone()),
+            vec![src_reg.as_varnode(src_width.min(width))],
+        ));
+        snapshot
+    } else if let Some(immediate) = parse_imm(src) {
+        Varnode::constant(immediate, width)
+    } else if let Some(mem) = parse_mem(src) {
+        let (load_ops, value) = load_from(ctx, &mem, width, addr, len);
+        ops.extend(load_ops);
+        value
+    } else {
+        return None;
+    };
+
+    // Snapshot CF before defining it with the arithmetic result's flags.
+    let carry_in = ctx.take_unique(1);
+    ops.push(PcodeOp::new(
+        OpCode::Copy,
+        Some(carry_in.clone()),
+        vec![cf()],
+    ));
+    let carry_wide = ctx.take_unique(width);
+    ops.push(PcodeOp::new(
+        OpCode::IntZExt,
+        Some(carry_wide.clone()),
+        vec![carry_in.clone()],
+    ));
+    let opcode = if subtract {
+        OpCode::IntSub
+    } else {
+        OpCode::IntAdd
+    };
+    let partial = ctx.take_unique(width);
+    ops.push(PcodeOp::new(
+        opcode,
+        Some(partial.clone()),
+        vec![lhs.clone(), rhs_value.clone()],
+    ));
+    ops.push(
+        PcodeOp::new(opcode, Some(destination.clone()), vec![partial, carry_wide])
+            .with_note(raw.to_string()),
+    );
+    ops.extend(lift_scalar_status_flags_with_carry(
+        ctx,
+        lhs,
+        rhs_value,
+        destination,
+        opcode,
+        Some(carry_in),
+    ));
+    Some(ops)
+}
+
 fn lift_binop(
     ctx: &mut LiftCtx,
     opcode: OpCode,
@@ -1329,46 +1661,62 @@ fn lift_binop(
     if let (Some((d, dsz)), Some((s, ssz))) = (parse_reg(dst), parse_reg(src)) {
         let sz = dsz.min(ssz);
         let dvn = d.as_varnode(sz);
-        let mut ops = vec![PcodeOp::new(
-            opcode,
-            Some(dvn.clone()),
-            vec![dvn.clone(), s.as_varnode(sz)],
-        )
-        .with_note(format!("{raw}"))];
-        ops.extend(lift_arith_flags(dvn, opcode));
+        let lhs = ctx.take_unique(sz);
+        let rhs = ctx.take_unique(sz);
+        let mut ops = vec![
+            PcodeOp::new(OpCode::Copy, Some(lhs.clone()), vec![dvn.clone()]),
+            PcodeOp::new(OpCode::Copy, Some(rhs.clone()), vec![s.as_varnode(sz)]),
+        ];
+        ops.push(
+            PcodeOp::new(opcode, Some(dvn.clone()), vec![lhs.clone(), rhs.clone()])
+                .with_note(format!("{raw}")),
+        );
+        ops.extend(lift_scalar_status_flags(ctx, lhs, rhs, dvn, opcode));
         return Some(ops);
     }
     if let (Some((d, dsz)), Some(imm)) = (parse_reg(dst), parse_imm(src)) {
         let dvn = d.as_varnode(dsz);
+        let lhs = ctx.take_unique(dsz);
+        let rhs = Varnode::constant(imm, dsz);
         let mut ops = vec![PcodeOp::new(
-            opcode,
-            Some(dvn.clone()),
-            vec![dvn.clone(), Varnode::constant(imm, dsz)],
-        )
-        .with_note(format!("{raw}"))];
-        ops.extend(lift_arith_flags(dvn, opcode));
+            OpCode::Copy,
+            Some(lhs.clone()),
+            vec![dvn.clone()],
+        )];
+        ops.push(
+            PcodeOp::new(opcode, Some(dvn.clone()), vec![lhs.clone(), rhs.clone()])
+                .with_note(format!("{raw}")),
+        );
+        ops.extend(lift_scalar_status_flags(ctx, lhs, rhs, dvn, opcode));
         return Some(ops);
     }
     if let (Some((d, dsz)), Some(mem)) = (parse_reg(dst), parse_mem(src)) {
         let (mut ops, val) = load_from(ctx, &mem, dsz, addr, len);
         let dvn = d.as_varnode(dsz);
+        let lhs = ctx.take_unique(dsz);
+        ops.push(PcodeOp::new(
+            OpCode::Copy,
+            Some(lhs.clone()),
+            vec![dvn.clone()],
+        ));
         ops.push(
-            PcodeOp::new(opcode, Some(dvn.clone()), vec![dvn.clone(), val])
+            PcodeOp::new(opcode, Some(dvn.clone()), vec![lhs.clone(), val.clone()])
                 .with_note(format!("{raw}")),
         );
-        ops.extend(lift_arith_flags(dvn, opcode));
+        ops.extend(lift_scalar_status_flags(ctx, lhs, val, dvn, opcode));
         return Some(ops);
     }
     if let (Some(mem), Some((s, ssz))) = (parse_mem(dst), parse_reg(src)) {
         let (mut ops, cur) = load_from(ctx, &mem, ssz, addr, len);
         let tmp = ctx.take_unique(ssz);
+        let rhs = s.as_varnode(ssz);
         ops.push(PcodeOp::new(
             opcode,
             Some(tmp.clone()),
-            vec![cur, s.as_varnode(ssz)],
+            vec![cur.clone(), rhs.clone()],
         ));
         ops.extend(store_to(ctx, &mem, tmp.clone(), addr, len));
-        ops.extend(lift_arith_flags(tmp, opcode));
+        ops.extend(lift_scalar_status_flags(ctx, cur, rhs, tmp, opcode));
         return Some(ops);
     }
     None
@@ -1388,12 +1736,16 @@ fn lift_cmp_like(
     let (lhs_vn, lhs_size, mut ops) = fetch_operand(ctx, dst, addr, len)?;
     let (rhs_vn, _rhs_size, rhs_ops) = fetch_operand(ctx, src, addr, len)?;
     ops.extend(rhs_ops);
+    let lhs = ctx.take_unique(lhs_size);
+    let rhs = ctx.take_unique(lhs_size);
+    ops.push(PcodeOp::new(OpCode::Copy, Some(lhs.clone()), vec![lhs_vn]));
+    ops.push(PcodeOp::new(OpCode::Copy, Some(rhs.clone()), vec![rhs_vn]));
     let tmp = ctx.take_unique(lhs_size);
     ops.push(
-        PcodeOp::new(opcode, Some(tmp.clone()), vec![lhs_vn, rhs_vn])
+        PcodeOp::new(opcode, Some(tmp.clone()), vec![lhs.clone(), rhs.clone()])
             .with_note(format!("{mnem} {raw}")),
     );
-    ops.extend(lift_arith_flags(tmp, opcode));
+    ops.extend(lift_scalar_status_flags(ctx, lhs, rhs, tmp, opcode));
     Some(ops)
 }
 
@@ -1433,7 +1785,9 @@ fn lift_shift(
             vec![dvn.clone(), Varnode::constant(imm, 1)],
         )
         .with_note(format!("{mnem} {raw}"))];
-        ops.extend(lift_arith_flags(dvn, opcode));
+        ops.push(PcodeOp::unimplemented(format!(
+            "{mnem}: shift flags are not fully modeled"
+        )));
         return Some(ops);
     }
     if let (Some((d, dsz)), Some((s, _))) = (parse_reg(dst), parse_reg(src)) {
@@ -1444,7 +1798,9 @@ fn lift_shift(
             PcodeOp::new(opcode, Some(dvn.clone()), vec![dvn.clone(), count])
                 .with_note(format!("{mnem} {raw}")),
         ];
-        ops.extend(lift_arith_flags(dvn, opcode));
+        ops.push(PcodeOp::unimplemented(format!(
+            "{mnem}: shift flags are not fully modeled"
+        )));
         // ctx used to keep signature parity when we later thread mem operands here.
         let _ = ctx;
         return Some(ops);
@@ -1503,6 +1859,562 @@ pub fn coverage(seq: &IrSequence, source_insns: usize) -> LiftCoverage {
 mod tests {
     use super::*;
     use ghidrust_decode::{decode_bytes, decode_one};
+    use std::collections::HashMap;
+
+    fn decode_scalar_binary(operation: &str, width: u32) -> Instruction {
+        let opcode = match (operation, width == 1) {
+            ("add", true) => 0x00,
+            ("add", false) => 0x01,
+            ("adc", true) => 0x10,
+            ("adc", false) => 0x11,
+            ("or", true) => 0x08,
+            ("or", false) => 0x09,
+            ("and", true) => 0x20,
+            ("and", false) => 0x21,
+            ("sub", true) => 0x28,
+            ("sub", false) => 0x29,
+            ("sbb", true) => 0x18,
+            ("sbb", false) => 0x19,
+            ("xor", true) => 0x30,
+            ("xor", false) => 0x31,
+            ("test", true) => 0x84,
+            ("test", false) => 0x85,
+            _ => panic!("unsupported test instruction {operation}/{width}"),
+        };
+        let mut bytes = match width {
+            1 | 4 => vec![],
+            2 => vec![0x66],
+            8 => vec![0x48],
+            _ => panic!("invalid scalar width {width}"),
+        };
+        bytes.extend_from_slice(&[opcode, 0xc8]); // dst al/ax/eax/rax, src cl/cx/ecx/rcx
+        decode_one(&bytes, 0x1000).expect("synthetic scalar instruction must decode")
+    }
+
+    fn decode_scalar_unary(operation: &str, width: u32) -> Instruction {
+        let mut bytes = match width {
+            1 | 4 => vec![],
+            2 => vec![0x66],
+            8 => vec![0x48],
+            _ => panic!("invalid scalar width {width}"),
+        };
+        match (operation, width == 1) {
+            ("inc", true) => bytes.extend_from_slice(&[0xfe, 0xc0]),
+            ("dec", true) => bytes.extend_from_slice(&[0xfe, 0xc8]),
+            ("neg", true) => bytes.extend_from_slice(&[0xf6, 0xd8]),
+            ("inc", false) => bytes.extend_from_slice(&[0xff, 0xc0]),
+            ("dec", false) => bytes.extend_from_slice(&[0xff, 0xc8]),
+            ("neg", false) => bytes.extend_from_slice(&[0xf7, 0xd8]),
+            _ => panic!("unsupported test instruction {operation}/{width}"),
+        }
+        decode_one(&bytes, 0x1000).expect("synthetic unary instruction must decode")
+    }
+
+    fn eval_flag_ir(ops: &[PcodeOp], mut values: HashMap<Varnode, u64>) -> HashMap<Varnode, u64> {
+        fn mask(size: u32) -> u64 {
+            if size >= 8 {
+                u64::MAX
+            } else {
+                (1u64 << (size * 8)) - 1
+            }
+        }
+        fn read(v: &Varnode, values: &HashMap<Varnode, u64>) -> u64 {
+            if v.space == AddrSpace::Constant {
+                v.offset & mask(v.size)
+            } else {
+                *values.get(v).unwrap_or(&0) & mask(v.size)
+            }
+        }
+        for op in ops {
+            let Some(out) = op.output.as_ref() else {
+                continue;
+            };
+            let a = op.inputs.first().map(|v| read(v, &values)).unwrap_or(0);
+            let b = op.inputs.get(1).map(|v| read(v, &values)).unwrap_or(0);
+            let width = op.inputs.first().map(|v| v.size).unwrap_or(out.size);
+            let signed = |value: u64| -> i128 {
+                let bits = width * 8;
+                let value = value & mask(width);
+                if bits == 64 && value >> 63 != 0 {
+                    (value as i64) as i128
+                } else if value & (1u64 << (bits - 1)) != 0 {
+                    (value as i128) - (1i128 << bits)
+                } else {
+                    value as i128
+                }
+            };
+            let value = match op.opcode {
+                OpCode::Copy => a,
+                OpCode::IntAdd => a.wrapping_add(b),
+                OpCode::IntSub => a.wrapping_sub(b),
+                OpCode::IntNegate => 0u64.wrapping_sub(a),
+                OpCode::IntZExt => a,
+                OpCode::IntXor => a ^ b,
+                OpCode::IntAnd => a & b,
+                OpCode::IntOr => a | b,
+                OpCode::IntRight => a >> (b as u32).min(63),
+                OpCode::Subpiece => a >> ((b as u32).saturating_mul(8).min(63)),
+                OpCode::IntEqual => u64::from(a == b),
+                OpCode::IntNotEqual => u64::from(a != b),
+                OpCode::IntLess => u64::from(a < b),
+                OpCode::IntSLess => u64::from(signed(a) < signed(b)),
+                OpCode::BoolAnd => u64::from(a != 0 && b != 0),
+                OpCode::BoolOr => u64::from(a != 0 || b != 0),
+                OpCode::BoolNegate => u64::from(a == 0),
+                other => panic!("unexpected opcode in scalar flag test: {other:?}"),
+            } & mask(out.size);
+            values.insert(out.clone(), value);
+        }
+        values
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn native_scalar_flags(lhs: u64, rhs: u64, width: u32, operation: &str, carry: u64) -> u64 {
+        macro_rules! run {
+            ($mnemonic:literal, $lhs:expr, $rhs:expr) => {{
+                let a = $lhs;
+                let b = $rhs;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a}, {b}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        b = in(reg) b,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_byte {
+            ($mnemonic:literal) => {{
+                let a = lhs as u8;
+                let b = rhs as u8;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a}, {b}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg_byte) a => _,
+                        b = in(reg_byte) b,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_word {
+            ($mnemonic:literal) => {{
+                let a = lhs as u16;
+                let b = rhs as u16;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a:x}, {b:x}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        b = in(reg) b,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_dword {
+            ($mnemonic:literal) => {{
+                let a = lhs as u32;
+                let b = rhs as u32;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a:e}, {b:e}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        b = in(reg) b,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_width {
+            ($mnemonic:literal) => {
+                match width {
+                    1 => run_byte!($mnemonic),
+                    2 => run_word!($mnemonic),
+                    4 => run_dword!($mnemonic),
+                    8 => run!($mnemonic, lhs, rhs),
+                    _ => unreachable!(),
+                }
+            };
+        }
+        match operation {
+            "add" => run_width!("add"),
+            "adc" => run_width!("adc"),
+            "sub" => run_width!("sub"),
+            "sbb" => run_width!("sbb"),
+            "and" => run_width!("and"),
+            "or" => run_width!("or"),
+            "xor" => run_width!("xor"),
+            "test" => run_width!("test"),
+            _ => unreachable!(),
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    fn native_unary_flags(value: u64, width: u32, operation: &str, carry: u64) -> u64 {
+        macro_rules! run_byte {
+            ($mnemonic:literal) => {{
+                let a = value as u8;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg_byte) a => _,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_word {
+            ($mnemonic:literal) => {{
+                let a = value as u16;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a:x}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_dword {
+            ($mnemonic:literal) => {{
+                let a = value as u32;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a:e}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_qword {
+            ($mnemonic:literal) => {{
+                let a = value;
+                let flags: u64;
+                unsafe {
+                    std::arch::asm!(
+                        "bt {carry}, 0",
+                        concat!($mnemonic, " {a}"),
+                        "pushfq",
+                        "pop {flags}",
+                        a = inout(reg) a => _,
+                        carry = in(reg) carry,
+                        flags = lateout(reg) flags,
+                    );
+                }
+                flags
+            }};
+        }
+        macro_rules! run_width {
+            ($mnemonic:literal) => {
+                match width {
+                    1 => run_byte!($mnemonic),
+                    2 => run_word!($mnemonic),
+                    4 => run_dword!($mnemonic),
+                    8 => run_qword!($mnemonic),
+                    _ => unreachable!(),
+                }
+            };
+        }
+        match operation {
+            "inc" => run_width!("inc"),
+            "dec" => run_width!("dec"),
+            "neg" => run_width!("neg"),
+            _ => unreachable!(),
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn add_sub_status_flags_match_native_x86_64_at_all_scalar_widths() {
+        let cases = [
+            (0, 0),
+            (1, 1),
+            (0x7f, 1),
+            (0x80, 0xff),
+            (0xff, 1),
+            (0, 1),
+            (u64::MAX, 1),
+            (0x7fff_ffff_ffff_ffff, 1),
+            (0x8000_0000_0000_0000, u64::MAX),
+        ];
+        for width in [1u32, 2, 4, 8] {
+            for subtract in [false, true] {
+                let mnemonic = if subtract { "sub" } else { "add" };
+                let insn = decode_scalar_binary(mnemonic, width);
+                let lifted = lift_instruction(&insn);
+                for &(left, right) in &cases {
+                    let inputs = HashMap::from([
+                        (X86Reg::Rax.as_varnode(width), left),
+                        (X86Reg::Rcx.as_varnode(width), right),
+                    ]);
+                    let ir = eval_flag_ir(&lifted, inputs);
+                    let native = native_scalar_flags(left, right, width, mnemonic, 0);
+                    for (flag, bit) in [
+                        (flag_off::CF, 0),
+                        (flag_off::PF, 2),
+                        (flag_off::AF, 4),
+                        (flag_off::ZF, 6),
+                        (flag_off::SF, 7),
+                        (flag_off::OF, 11),
+                    ] {
+                        let actual = *ir.get(&vn_flag(flag)).unwrap_or(&0);
+                        let expected = (native >> bit) & 1;
+                        assert_eq!(
+                            actual, expected,
+                            "{mnemonic} width={width} {left:#x}, {right:#x}, flag={flag:#x}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn adc_sbb_status_flags_match_native_with_both_carry_inputs() {
+        let cases = [
+            (0, 0),
+            (0xff, 0),
+            (0xff, 1),
+            (0, 0xff),
+            (0x7f, 0),
+            (0x80, 0xff),
+            (u64::MAX, 0),
+            (0x7fff_ffff_ffff_ffff, 0),
+            (0x8000_0000_0000_0000, u64::MAX),
+        ];
+        for width in [1u32, 2, 4, 8] {
+            for operation in ["adc", "sbb"] {
+                let insn = decode_scalar_binary(operation, width);
+                let lifted = lift_instruction(&insn);
+                for &(left, right) in &cases {
+                    for carry_in in [0u64, 1] {
+                        let inputs = HashMap::from([
+                            (X86Reg::Rax.as_varnode(width), left),
+                            (X86Reg::Rcx.as_varnode(width), right),
+                            (cf(), carry_in),
+                        ]);
+                        let ir = eval_flag_ir(&lifted, inputs);
+                        let native = native_scalar_flags(left, right, width, operation, carry_in);
+                        for (flag, bit) in [
+                            (flag_off::CF, 0),
+                            (flag_off::PF, 2),
+                            (flag_off::AF, 4),
+                            (flag_off::ZF, 6),
+                            (flag_off::SF, 7),
+                            (flag_off::OF, 11),
+                        ] {
+                            let actual = *ir.get(&vn_flag(flag)).unwrap_or(&0);
+                            let expected = (native >> bit) & 1;
+                            assert_eq!(actual, expected, "{operation} width={width} {left:#x}, {right:#x}, CF={carry_in}, flag={flag:#x}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn logical_status_flags_match_native_x86_64_where_defined() {
+        let cases = [
+            (0, 0),
+            (0xff, 0x0f),
+            (0x80, 1),
+            (0x7f, 0xff),
+            (u64::MAX, 0),
+            (0x8000_0000_0000_0000, u64::MAX),
+        ];
+        for width in [1u32, 2, 4, 8] {
+            for operation in ["and", "or", "xor", "test"] {
+                let insn = decode_scalar_binary(operation, width);
+                let lifted = lift_instruction(&insn);
+                for &(left, right) in &cases {
+                    let inputs = HashMap::from([
+                        (X86Reg::Rax.as_varnode(width), left),
+                        (X86Reg::Rcx.as_varnode(width), right),
+                    ]);
+                    let ir = eval_flag_ir(&lifted, inputs);
+                    let native = native_scalar_flags(left, right, width, operation, 0);
+                    for (flag, bit) in [
+                        (flag_off::CF, 0),
+                        (flag_off::PF, 2),
+                        (flag_off::ZF, 6),
+                        (flag_off::SF, 7),
+                        (flag_off::OF, 11),
+                    ] {
+                        let actual = *ir.get(&vn_flag(flag)).unwrap_or(&0);
+                        let expected = (native >> bit) & 1;
+                        assert_eq!(
+                            actual, expected,
+                            "{operation} width={width} {left:#x}, {right:#x}, flag={flag:#x}"
+                        );
+                    }
+                    assert!(
+                        !lifted
+                            .iter()
+                            .any(|op| op.output.as_ref().map(|v| v.offset) == Some(flag_off::AF)),
+                        "AF is undefined after {operation} and must not be fabricated"
+                    );
+                }
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn inc_dec_neg_flags_match_native_and_inc_dec_preserve_cf() {
+        let values = [
+            0,
+            1,
+            0x7f,
+            0x80,
+            0xff,
+            0x7fff_ffff,
+            0x8000_0000,
+            0x7fff_ffff_ffff_ffff,
+            0x8000_0000_0000_0000,
+            u64::MAX,
+        ];
+        for width in [1u32, 2, 4, 8] {
+            for operation in ["inc", "dec", "neg"] {
+                let insn = decode_scalar_unary(operation, width);
+                let lifted = lift_instruction(&insn);
+                for &value in &values {
+                    for initial_cf in [0u64, 1] {
+                        let inputs = HashMap::from([
+                            (X86Reg::Rax.as_varnode(width), value),
+                            (cf(), initial_cf),
+                        ]);
+                        let ir = eval_flag_ir(&lifted, inputs);
+                        let native = native_unary_flags(value, width, operation, initial_cf);
+                        for (flag, bit) in [
+                            (flag_off::CF, 0),
+                            (flag_off::PF, 2),
+                            (flag_off::AF, 4),
+                            (flag_off::ZF, 6),
+                            (flag_off::SF, 7),
+                            (flag_off::OF, 11),
+                        ] {
+                            let actual = *ir.get(&vn_flag(flag)).unwrap_or(&0);
+                            let expected = (native >> bit) & 1;
+                            assert_eq!(actual, expected, "{operation} width={width} value={value:#x}, CF={initial_cf}, flag={flag:#x}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_jcc_condition_matches_all_status_flag_combinations() {
+        let cases: [(&str, fn(bool, bool, bool, bool, bool) -> bool); 16] = [
+            ("je", |_, _, zf, _, _| zf),
+            ("jne", |_, _, zf, _, _| !zf),
+            ("jb", |cf, _, _, _, _| cf),
+            ("jae", |cf, _, _, _, _| !cf),
+            ("jbe", |cf, _, zf, _, _| cf || zf),
+            ("ja", |cf, _, zf, _, _| !cf && !zf),
+            ("js", |_, _, _, sf, _| sf),
+            ("jns", |_, _, _, sf, _| !sf),
+            ("jo", |_, _, _, _, of| of),
+            ("jno", |_, _, _, _, of| !of),
+            ("jp", |_, pf, _, _, _| pf),
+            ("jnp", |_, pf, _, _, _| !pf),
+            ("jl", |_, _, _, sf, of| sf != of),
+            ("jge", |_, _, _, sf, of| sf == of),
+            ("jle", |_, _, zf, sf, of| zf || sf != of),
+            ("jg", |_, _, zf, sf, of| !zf && sf == of),
+        ];
+        for (mnemonic, expected) in cases {
+            for bits in 0..32 {
+                let cf_value = bits & 1 != 0;
+                let pf_value = bits & 2 != 0;
+                let zf_value = bits & 4 != 0;
+                let sf_value = bits & 8 != 0;
+                let of_value = bits & 16 != 0;
+                let mut unique = 0;
+                let (ops, condition) = jcc_condition(mnemonic, &mut unique);
+                let values = HashMap::from([
+                    (cf(), u64::from(cf_value)),
+                    (pf(), u64::from(pf_value)),
+                    (zf(), u64::from(zf_value)),
+                    (sf(), u64::from(sf_value)),
+                    (of(), u64::from(of_value)),
+                ]);
+                let evaluated = eval_flag_ir(&ops, values);
+                let actual = evaluated[&condition] != 0;
+                assert_eq!(
+                    actual,
+                    expected(cf_value, pf_value, zf_value, sf_value, of_value),
+                    "{mnemonic} for flags {bits:05b}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn flag_manipulation_instructions_update_only_their_architectural_flag() {
+        for (mnemonic, bytes, input_cf, input_df, expected_cf, expected_df) in [
+            ("clc", &[0xf8][..], 1, 1, 0, 1),
+            ("stc", &[0xf9][..], 0, 1, 1, 1),
+            ("cmc", &[0xf5][..], 0, 1, 1, 1),
+            ("cmc", &[0xf5][..], 1, 0, 0, 0),
+            ("cld", &[0xfc][..], 1, 1, 1, 0),
+            ("std", &[0xfd][..], 0, 0, 0, 1),
+        ] {
+            let insn = decode_one(bytes, 0x1000).unwrap();
+            assert_eq!(insn.mnemonic, mnemonic);
+            let ops = lift_instruction(&insn);
+            let evaluated = eval_flag_ir(&ops, HashMap::from([(cf(), input_cf), (df(), input_df)]));
+            assert_eq!(evaluated[&cf()], expected_cf, "{mnemonic} CF");
+            assert_eq!(evaluated[&df()], expected_df, "{mnemonic} DF");
+        }
+    }
 
     #[test]
     fn lift_push_mov_ret_fixture() {
@@ -1600,6 +2512,7 @@ mod tests {
                 scale: 1,
                 rip_relative: false,
                 displacement: -0x8,
+                address_size: 8,
                 size: 8,
             }
         );
@@ -1612,6 +2525,7 @@ mod tests {
                 scale: 1,
                 rip_relative: true,
                 displacement: 0x2000,
+                address_size: 8,
                 size: 8,
             }
         );
@@ -1624,6 +2538,7 @@ mod tests {
                 scale: 1,
                 rip_relative: false,
                 displacement: 0,
+                address_size: 8,
                 size: 8,
             }
         );
@@ -1641,6 +2556,24 @@ mod tests {
         assert_eq!(m2.index, Some(X86Reg::Rdx));
         assert_eq!(m2.scale, 8);
         assert_eq!(m2.displacement, -0x10);
+    }
+
+    #[test]
+    fn address_size_override_wraps_in_32_bits_then_zero_extends() {
+        let mem = parse_mem("qword ptr addr32:[eax+ecx*4+0xfffffff0]").unwrap();
+        assert_eq!(mem.address_size, 4);
+        let insns = decode_bytes(&[0x67, 0x48, 0x8b, 0x04, 0x88], 0x1000, 1).unwrap();
+        let seq = lift_instructions(&insns);
+        let extension = seq
+            .ops
+            .iter()
+            .find(|op| op.opcode == OpCode::IntZExt)
+            .expect("32-bit effective address must be zero-extended");
+        assert_eq!(extension.inputs[0].size, 4);
+        assert_eq!(extension.output.as_ref().unwrap().size, 8);
+        assert!(seq.ops.iter().any(
+            |op| op.opcode == OpCode::Ptradd && op.output.as_ref().is_some_and(|v| v.size == 4)
+        ));
     }
 
     #[test]
@@ -1683,15 +2616,11 @@ mod tests {
     }
 
     #[test]
-    fn lift_cmov_emits_condition_and_copy() {
+    fn cmov_is_explicitly_unimplemented_until_conditional_destination_is_supported() {
         // 48 0f 45 c8  cmovne rcx, rax
         let insns = decode_bytes(&[0x48, 0x0f, 0x45, 0xc8], 0xb000, 4).unwrap();
         let seq = lift_instructions(&insns);
-        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Copy));
-        assert!(seq.ops.iter().any(|o| matches!(
-            o.opcode,
-            OpCode::Copy | OpCode::BoolNegate | OpCode::BoolOr | OpCode::IntNotEqual
-        )));
+        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Unimplemented));
     }
 
     #[test]
@@ -1732,12 +2661,11 @@ mod tests {
     }
 
     #[test]
-    fn lift_idiv_produces_sdiv_and_srem() {
+    fn idiv_is_explicitly_unimplemented_until_double_width_division_is_modeled() {
         // f7 f9  idiv ecx  (single-operand form; writes rax=quot rdx=rem)
         let insns = decode_bytes(&[0xf7, 0xf9], 0x10000, 4).unwrap();
         let seq = lift_instructions(&insns);
-        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::IntSDiv));
-        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::IntSRem));
+        assert!(seq.ops.iter().any(|o| o.opcode == OpCode::Unimplemented));
     }
 
     #[test]
