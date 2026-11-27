@@ -1432,7 +1432,7 @@ fn lift_body(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         "xchg" => {
             if parts.len() >= 2 {
                 if let (Some((a, asz)), Some((b, bsz))) =
-                    (parse_reg(&parts[0]), parse_reg(&parts[1]))
+                    (parse_reg(parts[0]), parse_reg(parts[1]))
                 {
                     let sz = asz.min(bsz);
                     let va = a.as_varnode(sz);
@@ -2002,6 +2002,7 @@ fn lift_mov(
     None
 }
 
+#[allow(clippy::question_mark)]
 fn lift_adc_sbb(
     ctx: &mut LiftCtx,
     subtract: bool,
@@ -3527,6 +3528,7 @@ mod tests {
     }
 
     #[test]
+    #[allow(clippy::type_complexity)]
     fn every_jcc_condition_matches_all_status_flag_combinations() {
         let cases: [(&str, fn(bool, bool, bool, bool, bool) -> bool); 16] = [
             ("je", |_, _, zf, _, _| zf),

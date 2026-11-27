@@ -888,7 +888,7 @@ fn rex_w_jmp_rip_relative_decodes_and_lifts() {
 }
 
 fn has_lahf_sahf() -> bool {
-    let r = unsafe { core::arch::x86_64::__cpuid(0x8000_0001) };
+    let r = core::arch::x86_64::__cpuid(0x8000_0001);
     r.ecx & 1 != 0
 }
 
@@ -1237,6 +1237,7 @@ fn string_case(
     assert!(runs > 0);
 }
 
+#[allow(clippy::type_complexity)]
 fn string_forms() -> Vec<(&'static str, (Vec<u8>, StrNative), usize)> {
     vec![
         ("movsb", native_str!(0xa4), 1),

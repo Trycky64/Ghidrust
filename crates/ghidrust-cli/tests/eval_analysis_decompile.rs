@@ -5,7 +5,7 @@
 //!
 //! Oracles are pulled from the shipped analyzer test contract
 //! (`crates/ghidrust-core/tests/analyzer_content.rs`) and the decompile crate
-//! tests. No commercial decompiler / C output is claimed — only in-repo expectations.
+//! tests. No commercial decompiler / C output is claimed â€” only in-repo expectations.
 //!
 //! Re-run:
 //! cargo test -p ghidrust-cli -test eval_analysis_decompile - -nocapture
@@ -64,7 +64,7 @@ struct EvalRow {
 
 fn run_ghidrust(args: &[&str]) -> (bool, String, String, f64) {
     let t = Instant::now();
-    let out = Command::new(bin).args(args).output.expect("spawn ghidrust");
+    let out = Command::new(bin()).args(args).output().expect("spawn ghidrust");
     let elapsed_ms = t.elapsed().as_secs_f64() * 1000.0;
     (
         out.status.success(),
@@ -101,7 +101,7 @@ struct AnalyzerCheck {
 }
 
 fn oracle_ascii_strings(v: &Value) -> (bool, String, Value) {
-    let s = v["strings"].as_array.cloned().unwrap_or_default();
+    let s = v["strings"].as_array().cloned().unwrap_or_default();
     let has_exit = s
         .iter()
         .any(|x| x["value"].as_str().unwrap_or("").contains("ExitProcess"));
@@ -114,28 +114,28 @@ fn oracle_ascii_strings(v: &Value) -> (bool, String, Value) {
         ok,
         format!(
             "{} strings; ExitProcess={} extra={}",
-            s.len, has_exit, has_extra
+            s.len(), has_exit, has_extra
         ),
-        json!({ "count": s.len, "has_exitprocess": has_exit, "has_lab_or_myfunc": has_extra }),
+        json!({ "count": s.len(), "has_exitprocess": has_exit, "has_lab_or_myfunc": has_extra }),
     )
 }
 
 fn oracle_unicode_strings(v: &Value) -> (bool, String, Value) {
-    let s = v["strings"].as_array.cloned().unwrap_or_default();
+    let s = v["strings"].as_array().cloned().unwrap_or_default();
     let has_wide = s.iter().any(|x| {
         x["value"].as_str().unwrap_or("").contains("WideLabString")
             && x["encoding"].as_str().unwrap_or("") == "utf16le"
     });
     (
         has_wide,
-        format!("{} utf16 strings; WideLabString={}", s.len, has_wide),
-        json!({ "count": s.len, "has_wide_lab": has_wide }),
+        format!("{} utf16 strings; WideLabString={}", s.len(), has_wide),
+        json!({ "count": s.len(), "has_wide_lab": has_wide }),
     )
 }
 
 fn oracle_function_start(v: &Value) -> (bool, String, Value) {
-    let fns = v["functions"].as_array.cloned().unwrap_or_default();
-    let hex = |x: &Value| x["entry"].as_u64.unwrap_or(0);
+    let fns = v["functions"].as_array().cloned().unwrap_or_default();
+    let hex = |x: &Value| x["entry"].as_u64().unwrap_or(0);
     let has_entry = fns.iter().any(|f| hex(f) == 0x140001000);
     let has_prologue = fns.iter().any(|f| {
         let e = hex(f);
@@ -152,13 +152,13 @@ fn oracle_function_start(v: &Value) -> (bool, String, Value) {
             has_prologue,
             has_mid
         ),
-        json!({ "count": fns.len, "has_entry": has_entry, "has_prologue": has_prologue, "has_mid_prologue_bug": has_mid }),
+        json!({ "count": fns.len(), "has_entry": has_entry, "has_prologue": has_prologue, "has_mid_prologue_bug": has_mid }),
     )
 }
 
 fn oracle_aggressive(v: &Value) -> (bool, String, Value) {
     // With CLI we can't retain-only-entry state; accept status=ok and (ideally) some ranges.
-    let ranges = v["recovered_ranges"].as_array.cloned().unwrap_or_default();
+    let ranges = v["recovered_ranges"].as_array().cloned().unwrap_or_default();
     let status_ok = v["status"].as_str() == Some("ok");
     let ok = status_ok;
     (
@@ -168,51 +168,51 @@ fn oracle_aggressive(v: &Value) -> (bool, String, Value) {
             status_ok,
             ranges.len()
         ),
-        json!({ "status_ok": status_ok, "recovered_ranges": ranges.len }),
+        json!({ "status_ok": status_ok, "recovered_ranges": ranges.len() }),
     )
 }
 
 fn oracle_call_convention(v: &Value) -> (bool, String, Value) {
-    let c = v["conventions"].as_array.cloned().unwrap_or_default();
+    let c = v["conventions"].as_array().cloned().unwrap_or_default();
     let has_entry = c.iter().any(|pair| {
         pair.as_array()
             .map(|arr| {
                 arr.first().and_then(|x| x.as_u64()).unwrap_or(0) == 0x140001000
-                    && arr.get(1).and_then(|x| x.as_str()).unwrap_or("").len > 0
+                    && arr.get(1).and_then(|x| x.as_str()).is_some_and(|s| !s.is_empty())
             })
             .unwrap_or(false)
     });
     (
         has_entry,
-        format!("{} entries; entry@0x140001000 tagged={}", c.len, has_entry),
-        json!({ "count": c.len, "has_entry_tag": has_entry }),
+        format!("{} entries; entry@0x140001000 tagged={}", c.len(), has_entry),
+        json!({ "count": c.len(), "has_entry_tag": has_entry }),
     )
 }
 
 fn oracle_call_fixup(v: &Value) -> (bool, String, Value) {
-    let f = v["call_fixups"].as_array.cloned().unwrap_or_default();
+    let f = v["call_fixups"].as_array().cloned().unwrap_or_default();
     let has_cookie = f
         .iter()
         .any(|x| x["fixup_name"].as_str() == Some("security_cookie"));
-    let cookie_va = f.iter().any(|x| x["call_va"].as_u64 == Some(0x140002018));
+    let cookie_va = f.iter().any(|x| x["call_va"].as_u64() == Some(0x140002018));
     let ok = has_cookie && cookie_va;
     (
         ok,
         format!(
             "{} fixups; security_cookie={} @0x140002018={}",
-            f.len, has_cookie, cookie_va
+            f.len(), has_cookie, cookie_va
         ),
-        json!({ "count": f.len, "has_security_cookie": has_cookie, "cookie_va_ok": cookie_va }),
+        json!({ "count": f.len(), "has_security_cookie": has_cookie, "cookie_va_ok": cookie_va }),
     )
 }
 
 fn oracle_address_tables(v: &Value) -> (bool, String, Value) {
-    let t = v["address_tables"].as_array.cloned().unwrap_or_default();
+    let t = v["address_tables"].as_array().cloned().unwrap_or_default();
     let hit = t.iter().find(|tab| {
-        tab["base"].as_u64 == Some(0x140002070) && tab["count"].as_u64.unwrap_or(0) >= 3
+        tab["base"].as_u64() == Some(0x140002070) && tab["count"].as_u64().unwrap_or(0) >= 3
     });
     let contains_target = hit
-        .and_then(|tab| tab["entries"].as_array)
+        .and_then(|tab| tab["entries"].as_array())
         .map(|arr| arr.iter().any(|e| e.as_u64() == Some(0x140001030)))
         .unwrap_or(false);
     let ok = hit.is_some() && contains_target;
@@ -220,17 +220,17 @@ fn oracle_address_tables(v: &Value) -> (bool, String, Value) {
         ok,
         format!(
             "{} tables; jump-table @0x140002070 with 0x140001030 entry={}",
-            t.len, ok
+            t.len(), ok
         ),
-        json!({ "count": t.len, "jump_table_ok": ok }),
+        json!({ "count": t.len(), "jump_table_ok": ok }),
     )
 }
 
 fn oracle_decomp_param(v: &Value) -> (bool, String, Value) {
-    let fns = v["functions"].as_array.cloned().unwrap_or_default();
-    let stack_fn = fns.iter().find(|f| f["entry"].as_u64 == Some(0x140001030));
+    let fns = v["functions"].as_array().cloned().unwrap_or_default();
+    let stack_fn = fns.iter().find(|f| f["entry"].as_u64() == Some(0x140001030));
     let has_rcx = stack_fn
-        .and_then(|f| f["parameters"].as_array)
+        .and_then(|f| f["parameters"].as_array())
         .map(|arr| arr.iter().any(|p| p.as_str().unwrap_or("").contains("rcx")))
         .unwrap_or(false);
     (
@@ -244,12 +244,12 @@ fn oracle_decomp_param(v: &Value) -> (bool, String, Value) {
 }
 
 fn oracle_decomp_switch(v: &Value) -> (bool, String, Value) {
-    let sw = v["switches"].as_array.cloned().unwrap_or_default();
+    let sw = v["switches"].as_array().cloned().unwrap_or_default();
     let ok = sw
         .first()
         .map(|s| {
-            s["jump_va"].as_u64 == Some(0x140002070)
-                && s["cases"].as_array.map(|c| c.len >= 2).unwrap_or(false)
+            s["jump_va"].as_u64() == Some(0x140002070)
+                && s["cases"].as_array().map(|c| c.len() >= 2).unwrap_or(false)
                 && s["cases"]
                     .as_array()
                     .map(|c| {
@@ -266,15 +266,15 @@ fn oracle_decomp_switch(v: &Value) -> (bool, String, Value) {
     (
         ok,
         format!(
-            "switches={} jump_va=0x140002070 case→0x140001030 {}",
-            sw.len, ok
+            "switches={} jump_va=0x140002070 caseâ†’0x140001030 {}",
+            sw.len(), ok
         ),
-        json!({ "switches": sw.len, "jump_table_recovered": ok }),
+        json!({ "switches": sw.len(), "jump_table_recovered": ok }),
     )
 }
 
 fn oracle_demangler(v: &Value) -> (bool, String, Value) {
-    let s = v["symbols"].as_array.cloned().unwrap_or_default();
+    let s = v["symbols"].as_array().cloned().unwrap_or_default();
     let ok = s.iter().any(|x| {
         let dem = x["demangled"].as_str().unwrap_or("");
         let name = x["name"].as_str().unwrap_or("");
@@ -282,38 +282,38 @@ fn oracle_demangler(v: &Value) -> (bool, String, Value) {
     });
     (
         ok,
-        format!("{} symbols; MyFunc/LabClass demangle={}", s.len, ok),
-        json!({ "count": s.len, "demangled_ok": ok }),
+        format!("{} symbols; MyFunc/LabClass demangle={}", s.len(), ok),
+        json!({ "count": s.len(), "demangled_ok": ok }),
     )
 }
 
 fn oracle_embedded_media(v: &Value) -> (bool, String, Value) {
-    let m = v["media"].as_array.cloned().unwrap_or_default();
+    let m = v["media"].as_array().cloned().unwrap_or_default();
     let ok = m
         .iter()
-        .any(|h| h["kind"].as_str() == Some("PNG") && h["va"].as_u64 == Some(0x140002050));
+        .any(|h| h["kind"].as_str() == Some("PNG") && h["va"].as_u64() == Some(0x140002050));
     (
         ok,
-        format!("{} media; PNG@0x140002050={}", m.len, ok),
-        json!({ "count": m.len, "png_ok": ok }),
+        format!("{} media; PNG@0x140002050={}", m.len(), ok),
+        json!({ "count": m.len(), "png_ok": ok }),
     )
 }
 
 fn oracle_function_id(v: &Value) -> (bool, String, Value) {
-    let m = v["fid_matches"].as_array.cloned().unwrap_or_default();
+    let m = v["fid_matches"].as_array().cloned().unwrap_or_default();
     let ok = m.iter().any(|x| {
-        x["entry"].as_u64 == Some(0x140001000)
+        x["entry"].as_u64() == Some(0x140001000)
             && x["matched_name"].as_str().unwrap_or("").contains("fid_")
     });
     (
         ok,
-        format!("{} FID matches; entry+fid_ prefix={}", m.len, ok),
-        json!({ "count": m.len, "fid_entry_ok": ok }),
+        format!("{} FID matches; entry+fid_ prefix={}", m.len(), ok),
+        json!({ "count": m.len(), "fid_entry_ok": ok }),
     )
 }
 
 fn oracle_noreturn(v: &Value) -> (bool, String, Value) {
-    let n = v["noreturn_entries"].as_array.cloned().unwrap_or_default();
+    let n = v["noreturn_entries"].as_array().cloned().unwrap_or_default();
     let has_api = n.iter().any(|x| x.as_u64() == Some(0x140002000));
     let has_body = n.iter().any(|x| x.as_u64() == Some(0x140001050));
     let ok = has_api && has_body;
@@ -321,14 +321,14 @@ fn oracle_noreturn(v: &Value) -> (bool, String, Value) {
         ok,
         format!(
             "{} noreturn entries; ExitProcess VA={} func_nr@0x50={}",
-            n.len, has_api, has_body
+            n.len(), has_api, has_body
         ),
-        json!({ "count": n.len, "exitprocess_va": has_api, "func_nr_body": has_body }),
+        json!({ "count": n.len(), "exitprocess_va": has_api, "func_nr_body": has_body }),
     )
 }
 
 fn oracle_pdb_universal(v: &Value) -> (bool, String, Value) {
-    let s = v["symbols"].as_array.cloned().unwrap_or_default();
+    let s = v["symbols"].as_array().cloned().unwrap_or_default();
     let has_msf = s
         .iter()
         .any(|x| x["name"].as_str().unwrap_or("").contains("MSF7"));
@@ -341,27 +341,27 @@ fn oracle_pdb_universal(v: &Value) -> (bool, String, Value) {
         ok,
         format!(
             "{} symbols; MSF7 marker={} Lab* stream={}",
-            s.len, has_msf, has_lab
+            s.len(), has_msf, has_lab
         ),
-        json!({ "count": s.len, "msf7": has_msf, "lab_stream": has_lab }),
+        json!({ "count": s.len(), "msf7": has_msf, "lab_stream": has_lab }),
     )
 }
 
 fn oracle_pdb_msdia(v: &Value) -> (bool, String, Value) {
-    let s = v["symbols"].as_array.cloned().unwrap_or_default();
+    let s = v["symbols"].as_array().cloned().unwrap_or_default();
     let ok = s.iter().any(|x| {
         let n = x["name"].as_str().unwrap_or("");
         n == "LabNoReturn" || n.contains("Lab")
     });
     (
         ok,
-        format!("{} symbols; Lab* {}", s.len, ok),
-        json!({ "count": s.len, "lab_symbol": ok }),
+        format!("{} symbols; Lab* {}", s.len(), ok),
+        json!({ "count": s.len(), "lab_symbol": ok }),
     )
 }
 
 fn oracle_shared_return(v: &Value) -> (bool, String, Value) {
-    let s = v["shared_returns"].as_array.cloned().unwrap_or_default();
+    let s = v["shared_returns"].as_array().cloned().unwrap_or_default();
     let ok = s.len() >= 2
         && s.iter().any(|e| {
             let x = e.as_u64().unwrap_or(0);
@@ -370,15 +370,15 @@ fn oracle_shared_return(v: &Value) -> (bool, String, Value) {
     (
         ok,
         format!(
-            "{} shared-return sites; ≥2 with func_a/func_b VA={}",
-            s.len, ok
+            "{} shared-return sites; â‰¥2 with func_a/func_b VA={}",
+            s.len(), ok
         ),
-        json!({ "count": s.len, "func_ab_hit": ok }),
+        json!({ "count": s.len(), "func_ab_hit": ok }),
     )
 }
 
 fn oracle_stack(v: &Value) -> (bool, String, Value) {
-    let frames = v["stack_frames"].as_array.cloned().unwrap_or_default();
+    let frames = v["stack_frames"].as_array().cloned().unwrap_or_default();
     let hit = frames.iter().find(|pair| {
         pair.as_array()
             .and_then(|a| a.first())
@@ -411,32 +411,32 @@ fn oracle_stack(v: &Value) -> (bool, String, Value) {
             has_frame_size,
             !entry_not_polluted
         ),
-        json!({ "count": frames.len, "func_stack_frame_size": has_frame_size, "entry_polluted": !entry_not_polluted }),
+        json!({ "count": frames.len(), "func_stack_frame_size": has_frame_size, "entry_polluted": !entry_not_polluted }),
     )
 }
 
 fn oracle_variadic(v: &Value) -> (bool, String, Value) {
-    let ve = v["varargs_entries"].as_array.cloned().unwrap_or_default();
+    let ve = v["varargs_entries"].as_array().cloned().unwrap_or_default();
     let ok = ve.iter().any(|x| x.as_u64() == Some(0x140002010));
     (
         ok,
-        format!("{} varargs; printf@0x140002010={}", ve.len, ok),
-        json!({ "count": ve.len, "printf_ok": ok }),
+        format!("{} varargs; printf@0x140002010={}", ve.len(), ok),
+        json!({ "count": ve.len(), "printf_ok": ok }),
     )
 }
 
 fn oracle_rtti_widget(v: &Value) -> (bool, String, Value) {
-    let classes = v["rtti"]["classes"].as_array.cloned().unwrap_or_default();
+    let classes = v["rtti"]["classes"].as_array().cloned().unwrap_or_default();
     let ok = classes.iter().any(|c| c["name"].as_str() == Some("Widget"));
     (
         ok,
-        format!("{} RTTI classes; Widget present={}", classes.len, ok),
-        json!({ "class_count": classes.len, "widget": ok }),
+        format!("{} RTTI classes; Widget present={}", classes.len(), ok),
+        json!({ "class_count": classes.len(), "widget": ok }),
     )
 }
 
 fn oracle_external_params(v: &Value) -> (bool, String, Value) {
-    let e = v["external_params"].as_array.cloned().unwrap_or_default();
+    let e = v["external_params"].as_array().cloned().unwrap_or_default();
     let ok = e.iter().any(|pair| {
         pair.as_array()
             .map(|a| {
@@ -450,20 +450,20 @@ fn oracle_external_params(v: &Value) -> (bool, String, Value) {
     });
     (
         ok,
-        format!("{} external params; ExitProcess@0x140002000={}", e.len, ok),
-        json!({ "count": e.len, "exitprocess_ok": ok }),
+        format!("{} external params; ExitProcess@0x140002000={}", e.len(), ok),
+        json!({ "count": e.len(), "exitprocess_ok": ok }),
     )
 }
 
 fn oracle_resources(v: &Value) -> (bool, String, Value) {
-    let r = v["resources"].as_array.cloned().unwrap_or_default();
+    let r = v["resources"].as_array().cloned().unwrap_or_default();
     let ok = r.iter().any(|x| {
-        x["name"].as_str().unwrap_or("").contains("VERSION") && x["va"].as_u64 == Some(0x140002090)
+        x["name"].as_str().unwrap_or("").contains("VERSION") && x["va"].as_u64() == Some(0x140002090)
     });
     (
         ok,
-        format!("{} resources; VERSION@0x140002090={}", r.len, ok),
-        json!({ "count": r.len, "version_ok": ok }),
+        format!("{} resources; VERSION@0x140002090={}", r.len(), ok),
+        json!({ "count": r.len(), "version_ok": ok }),
     )
 }
 
@@ -628,14 +628,14 @@ fn eval_one_analyzer(check: &AnalyzerCheck) -> EvalRow {
     // Compose analyzer list: prereqs first, target last.
     let mut analyzer_list: Vec<&str> = Vec::new();
     analyzer_list.extend_from_slice(check.prereqs);
-    analyzer_list.push(check.name());
+    analyzer_list.push(check.name);
     let list_joined = analyzer_list.join(",");
 
     let args: Vec<&str> = vec!["analyze", &path_s, "-analyzers", &list_joined, "-json"];
     let (ok, stdout, stderr, ms) = run_ghidrust(&args);
     let mut row = EvalRow {
         kind: "analyzer",
-        name: check.name().to_string(),
+        name: check.name.to_string(),
         fixture: check.fixture.to_string(),
         status: "FAIL",
         ran: true,
@@ -660,12 +660,12 @@ fn eval_one_analyzer(check: &AnalyzerCheck) -> EvalRow {
             row.error = Some("stdout is not JSON".into());
             row.evidence = format!(
                 "stdout head: {}",
-                stdout.chars.take(200).collect::<String>()
+                stdout.chars().take(200).collect::<String>()
             );
             return row;
         }
     };
-    let results = v["results"].as_array.cloned().unwrap_or_default();
+    let results = v["results"].as_array().cloned().unwrap_or_default();
     if results.is_empty() {
         row.error = Some("results empty".into());
         return row;
@@ -675,7 +675,7 @@ fn eval_one_analyzer(check: &AnalyzerCheck) -> EvalRow {
     } else {
         results
             .iter()
-            .find(|r| r["name"].as_str() == Some(check.name()))
+            .find(|r| r["name"].as_str() == Some(check.name))
             .cloned()
             .unwrap_or_else(|| results[0].clone())
     };
@@ -691,7 +691,7 @@ fn eval_one_analyzer(check: &AnalyzerCheck) -> EvalRow {
     row.status = if status_ok && oracle_pass {
         "PASS"
     } else if status_ok && !oracle_pass {
-        // Analyzer ran but the fixture-specific oracle wasn't met — count FAIL.
+        // Analyzer ran but the fixture-specific oracle wasn't met â€” count FAIL.
         "FAIL"
     } else {
         "FAIL"
@@ -733,8 +733,8 @@ fn eval_decompile_stage0(fixture: &str) -> EvalRow {
     };
     let decomp = &v["decompile"];
     let pseudo = decomp["pseudo_c"].as_str().unwrap_or("");
-    let blocks = decomp["blocks"].as_array.map(|a| a.len).unwrap_or(0);
-    let insns = decomp["insn_count"].as_u64.unwrap_or(0);
+    let blocks = decomp["blocks"].as_array().map(|a| a.len()).unwrap_or(0);
+    let insns = decomp["insn_count"].as_u64().unwrap_or(0);
     let lines = pseudo.lines().count();
     let has_void = pseudo.contains("void ");
     let has_block = pseudo.contains("block_");
@@ -786,13 +786,13 @@ fn eval_decompile_stage05(fixture: &str) -> EvalRow {
     };
     let pseudo = v["decompile"]["pseudo_c"].as_str().unwrap_or("");
     let blocks = v["decompile"]["blocks"]
-        .as_array
-        .map(|a| a.len)
+        .as_array()
+        .map(|a| a.len())
         .unwrap_or(0);
-    let insns = v["decompile"]["insn_count"].as_u64.unwrap_or(0);
+    let insns = v["decompile"]["insn_count"].as_u64().unwrap_or(0);
     let cov = v["lift_coverage"].clone();
-    let ratio = cov["ratio"].as_f64.unwrap_or(0.0);
-    let total_ops = cov["total_ops"].as_u64.unwrap_or(0);
+    let ratio = cov["ratio"].as_f64().unwrap_or(0.0);
+    let total_ops = cov["total_ops"].as_u64().unwrap_or(0);
     let has_stage05 = pseudo.contains("Stage-0.5");
     // Stage-0.5 emits IR-style assignments (e.g. "eax = 0;", "rbp = rsp;").
     let has_assignment = pseudo.contains(" = ") || pseudo.contains("return;");
@@ -853,12 +853,12 @@ fn eval_decompile_bench(fixture: &str) -> EvalRow {
             return row;
         }
     };
-    let function_count = v["function_count"].as_u64.unwrap_or(0);
-    let total_insns = v["total_insns"].as_u64.unwrap_or(0);
-    let total_ir = v["total_ir_ops"].as_u64.unwrap_or(0);
-    let avg_lift = v["avg_lift_ratio"].as_f64.unwrap_or(0.0);
-    let s0_us = v["stage0_total_us"].as_u64.unwrap_or(0);
-    let s05_us = v["stage05_total_us"].as_u64.unwrap_or(0);
+    let function_count = v["function_count"].as_u64().unwrap_or(0);
+    let total_insns = v["total_insns"].as_u64().unwrap_or(0);
+    let total_ir = v["total_ir_ops"].as_u64().unwrap_or(0);
+    let avg_lift = v["avg_lift_ratio"].as_f64().unwrap_or(0.0);
+    let s0_us = v["stage0_total_us"].as_u64().unwrap_or(0);
+    let s05_us = v["stage05_total_us"].as_u64().unwrap_or(0);
     row.metrics = json!({
     "function_count": function_count,
     "total_insns": total_insns,
@@ -868,7 +868,7 @@ fn eval_decompile_bench(fixture: &str) -> EvalRow {
     "stage05_total_us": s05_us,
        });
     row.evidence = format!(
-        "functions={} insns={} ir_ops={} lift_avg={:.2} stage0={}µs stage05={}µs",
+        "functions={} insns={} ir_ops={} lift_avg={:.2} stage0={}Âµs stage05={}Âµs",
         function_count, total_insns, total_ir, avg_lift, s0_us, s05_us
     );
     row.status = if function_count >= 1 && total_insns > 0 && s0_us > 0 && s05_us > 0 {
@@ -936,11 +936,11 @@ fn eval_gpu_decompile(fixture: &str) -> EvalRow {
     };
     let backend = v["gpu_backend"].as_str().unwrap_or("").to_string();
     let device = v["gpu_device"].as_str().unwrap_or("").to_string();
-    let mid_reads = v["mid_pipeline_host_reads"].as_u64.unwrap_or(u64::MAX);
-    let equal = v["equivalence_multipass"].as_bool.unwrap_or(false);
-    let dump_bytes = v["dump_bytes"].as_u64.unwrap_or(0);
-    let ir_count = v["gpu_ir_count"].as_u64.unwrap_or(0);
-    let block_count = v["gpu_block_count"].as_u64.unwrap_or(0);
+    let mid_reads = v["mid_pipeline_host_reads"].as_u64().unwrap_or(u64::MAX);
+    let equal = v["equivalence_multipass"].as_bool().unwrap_or(false);
+    let dump_bytes = v["dump_bytes"].as_u64().unwrap_or(0);
+    let ir_count = v["gpu_ir_count"].as_u64().unwrap_or(0);
+    let block_count = v["gpu_block_count"].as_u64().unwrap_or(0);
     let gpu_present =
         backend.contains("gpu") && !backend.contains("fallback") && !backend.contains("cpu");
     row.metrics = json!({
@@ -964,7 +964,7 @@ fn eval_gpu_decompile(fixture: &str) -> EvalRow {
     } else if !gpu_present {
         row.status = "SKIP";
         row.evidence = format!(
-            "{} — no GPU adapter detected (backend={})",
+            "{} â€” no GPU adapter detected (backend={})",
             row.evidence, backend
         );
     } else {
@@ -1002,11 +1002,11 @@ fn eval_re_bench(fixture: &str) -> EvalRow {
             return row;
         }
     };
-    let cpu_ms = v["decompile_cpu"]["ms"].as_f64.unwrap_or(0.0);
-    let blocks = v["decompile_cpu"]["blocks"].as_u64.unwrap_or(0);
-    let chars = v["decompile_cpu"]["chars"].as_u64.unwrap_or(0);
-    let bulk_cpu_hits = v["bulk_cpu"]["hits"].as_u64.unwrap_or(0);
-    let bulk_gpu_hits = v["bulk_gpu"]["hits"].as_u64.unwrap_or(0);
+    let cpu_ms = v["decompile_cpu"]["ms"].as_f64().unwrap_or(0.0);
+    let blocks = v["decompile_cpu"]["blocks"].as_u64().unwrap_or(0);
+    let chars = v["decompile_cpu"]["chars"].as_u64().unwrap_or(0);
+    let bulk_cpu_hits = v["bulk_cpu"]["hits"].as_u64().unwrap_or(0);
+    let bulk_gpu_hits = v["bulk_gpu"]["hits"].as_u64().unwrap_or(0);
     let bulk_equal = bulk_cpu_hits == bulk_gpu_hits;
     let bulk_gpu_backend = v["bulk_gpu"]["backend"].as_str().unwrap_or("").to_string();
     row.metrics = json!({
@@ -1043,7 +1043,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
         }
     }
     let mut md = String::new();
-    md.push_str("# Ghidrust — Analyzer + Decompile Evaluation Report\n\n");
+    md.push_str("# Ghidrust â€” Analyzer + Decompile Evaluation Report\n\n");
     md.push_str("This report is emitted by the integration test\n");
     md.push_str("`crates/ghidrust-cli/tests/eval_analysis_decompile.rs`, which\n");
     md.push_str("shells out to the built `ghidrust` CLI and judges each check\n");
@@ -1065,7 +1065,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
     ));
     md.push_str(&format!(
         "- Rust `cfg(debug_assertions)`: `{}`\n",
-        env["debug_assertions"].as_bool.unwrap_or(false)
+        env["debug_assertions"].as_bool().unwrap_or(false)
     ));
     md.push_str(&format!(
         "- Git HEAD: `{}`\n",
@@ -1084,7 +1084,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
     md.push_str("## Summary\n\n");
     md.push_str(&format!(
         "- **PASS: {}** | **FAIL: {}** | **SKIP: {}** (total {})\n\n",
-        pass, fail, skip, rows.len
+        pass, fail, skip, rows.len()
     ));
     let verdict = if fail == 0 { "PASS" } else { "FAIL" };
     md.push_str(&format!("- Overall verdict: **{}**\n\n", verdict));
@@ -1094,7 +1094,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
     for r in rows.iter().filter(|r| r.kind == "analyzer") {
         md.push_str(&format!(
             "| {} | `{}` | {} | **{}** | {} |\n",
-            r.name(),
+            r.name,
             r.fixture,
             if r.ran { "yes" } else { "no" },
             r.status,
@@ -1108,7 +1108,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
     for r in rows.iter().filter(|r| r.kind == "decompile") {
         md.push_str(&format!(
             "| {} | `{}` | **{}** | {} |\n",
-            r.name(),
+            r.name,
             r.fixture,
             r.status,
             escape_md(&r.evidence)
@@ -1121,7 +1121,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
     if !failures.is_empty() {
         md.push_str("## Failures (stderr / detail)\n\n");
         for f in failures {
-            md.push_str(&format!("### {} — `{}`\n\n", f.name(), f.fixture));
+            md.push_str(&format!("### {} â€” `{}`\n\n", f.name, f.fixture));
             md.push_str(&format!("- evidence: {}\n", f.evidence));
             if let Some(err) = &f.error {
                 md.push_str("- error/stderr:\n\n```\n");
@@ -1156,7 +1156,7 @@ fn write_report(rows: &[EvalRow], env: &Value, report_md: &Path, report_json: &P
 
     let json_out = json!({
     "environment": env,
-    "summary": { "pass": pass, "fail": fail, "skip": skip, "total": rows.len, "verdict": verdict },
+    "summary": { "pass": pass, "fail": fail, "skip": skip, "total": rows.len(), "verdict": verdict },
     "rows": rows,
        });
     std::fs::write(
@@ -1195,12 +1195,12 @@ fn detect_profile_from_bin(bin: &Path) -> &'static str {
 #[test]
 fn eval_analysis_decompile() {
     let cli = bin();
-    assert!(cli.is_file, "CLI binary missing: {}", cli.display);
+    assert!(cli.is_file(), "CLI binary missing: {}", cli.display());
 
     // Probe environment via one gpu-decompile invocation on the small fixture.
     let (gpu_ok, gpu_stdout, _gpu_stderr, _) = run_ghidrust(&[
         "gpu-decompile",
-        fixture_path("tiny_x64.pe").to_str.unwrap(),
+        fixture_path("tiny_x64.pe").to_str().unwrap(),
         "-out",
         std::env::temp_dir()
             .join("ghidrust_eval_probe.gdecomp")
@@ -1217,14 +1217,14 @@ fn eval_analysis_decompile() {
     } else {
         ("(gpu-decompile failed)".into(), String::new())
     };
-    let _ = std::fs::remove_file(std::env::temp_dir.join("ghidrust_eval_probe.gdecomp"));
+    let _ = std::fs::remove_file(std::env::temp_dir().join("ghidrust_eval_probe.gdecomp"));
 
     let env = json!({
     "os": std::env::consts::FAMILY,
-    "cli": cli.display.to_string(),
+    "cli": cli.display().to_string(),
     "profile": detect_profile_from_bin(&cli),
     "debug_assertions": cfg!(debug_assertions),
-    "git_head": detect_git_head,
+    "git_head": detect_git_head(),
     "gpu_backend": gpu_backend,
     "gpu_device": gpu_device,
        });
@@ -1235,8 +1235,8 @@ fn eval_analysis_decompile() {
     for check in analyzer_checks() {
         let row = eval_one_analyzer(&check);
         eprintln!(
-            "[analyzer] {:<45} fixture={:<20} status={:<4} — {}",
-            row.name(),
+            "[analyzer] {:<45} fixture={:<20} status={:<4} â€” {}",
+            row.name,
             row.fixture,
             row.status,
             row.evidence
@@ -1249,8 +1249,8 @@ fn eval_analysis_decompile() {
     for &fx in &["analysis_lab.pe", "tiny_x64.pe"] {
         let r = eval_decompile_stage0(fx);
         eprintln!(
-            "[decomp ] {:<45} fixture={:<20} status={:<4} — {}",
-            r.name(),
+            "[decomp ] {:<45} fixture={:<20} status={:<4} â€” {}",
+            r.name,
             r.fixture,
             r.status,
             r.evidence
@@ -1258,8 +1258,8 @@ fn eval_analysis_decompile() {
         rows.push(r);
         let r = eval_decompile_stage05(fx);
         eprintln!(
-            "[decomp ] {:<45} fixture={:<20} status={:<4} — {}",
-            r.name(),
+            "[decomp ] {:<45} fixture={:<20} status={:<4} â€” {}",
+            r.name,
             r.fixture,
             r.status,
             r.evidence
@@ -1268,8 +1268,8 @@ fn eval_analysis_decompile() {
     }
     let r = eval_decompile_bench("analysis_lab.pe");
     eprintln!(
-        "[decomp ] {:<45} fixture={:<20} status={:<4} — {}",
-        r.name(),
+        "[decomp ] {:<45} fixture={:<20} status={:<4} â€” {}",
+        r.name,
         r.fixture,
         r.status,
         r.evidence
@@ -1277,8 +1277,8 @@ fn eval_analysis_decompile() {
     rows.push(r);
     let r = eval_re_bench("analysis_lab.pe");
     eprintln!(
-        "[decomp ] {:<45} fixture={:<20} status={:<4} — {}",
-        r.name(),
+        "[decomp ] {:<45} fixture={:<20} status={:<4} â€” {}",
+        r.name,
         r.fixture,
         r.status,
         r.evidence
@@ -1286,16 +1286,16 @@ fn eval_analysis_decompile() {
     rows.push(r);
     let r = eval_gpu_decompile("tiny_x64.pe");
     eprintln!(
-        "[decomp ] {:<45} fixture={:<20} status={:<4} — {}",
-        r.name(),
+        "[decomp ] {:<45} fixture={:<20} status={:<4} â€” {}",
+        r.name,
         r.fixture,
         r.status,
         r.evidence
     );
     rows.push(r);
 
-    let report_md = dev_dir.join("EVAL_ANALYSIS_DECOMPILE_REPORT.md");
-    let report_json = dev_dir.join("eval_analysis_decompile.json");
+    let report_md = dev_dir().join("EVAL_ANALYSIS_DECOMPILE_REPORT.md");
+    let report_json = dev_dir().join("eval_analysis_decompile.json");
     write_report(&rows, &env, &report_md, &report_json);
 
     let (pass, fail, skip) = rows.iter().fold((0, 0, 0), |(p, f, s), r| match r.status {
@@ -1306,13 +1306,13 @@ fn eval_analysis_decompile() {
     });
     eprintln!(
         "=== EVAL SUMMARY PASS={pass} FAIL={fail} SKIP={skip} ({} rows) ===",
-        rows.len
+        rows.len()
     );
-    eprintln!("report: {}", report_md.display);
-    eprintln!("json : {}", report_json.display);
+    eprintln!("report: {}", report_md.display());
+    eprintln!("json : {}", report_json.display());
 
     // Regression gate: no FAILs. Any FAIL means an in-repo oracle now disagrees
-    // with the shipped CLI output — that is a real regression, not eval noise.
+    // with the shipped CLI output â€” that is a real regression, not eval noise.
     // The report is written regardless so the failure is fully attributable.
     assert_eq!(
         fail,

@@ -137,6 +137,7 @@ fn synthetic_pe() -> Vec<u8> {
     data
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_section(
     data: &mut [u8],
     offset: usize,

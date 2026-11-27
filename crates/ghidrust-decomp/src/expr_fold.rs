@@ -305,6 +305,7 @@ pub fn fold_expr_for(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn fold_expr_for_inner(
     val: SsaValue,
     ssa: &SsaFunction,
@@ -368,6 +369,7 @@ fn fold_expr_for_inner(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
 fn expr_from_op_safe(
     op: &SsaOp,
     ssa: &SsaFunction,

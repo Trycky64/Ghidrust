@@ -154,7 +154,7 @@ struct PROCESS_MEMORY_COUNTERS {
 
 #[cfg(windows)]
 #[repr(C)]
-#[allow(non_snake_case, non_camel_case_types)]
+#[allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
 struct MEMORYSTATUSEX {
     dwLength: u32,
     dwMemoryLoad: u32,

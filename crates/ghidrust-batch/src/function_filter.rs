@@ -3,7 +3,7 @@
 use ghidrust_core::program::FunctionInfo;
 
 /// Filters for selecting which functions to decompile.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct FunctionFilter {
     /// Minimum function size in bytes (entry..end). Functions smaller than this
     /// are skipped. Useful for filtering false positives from function-start search.
@@ -12,16 +12,6 @@ pub struct FunctionFilter {
     pub max_functions: usize,
     /// When non-empty, only these exact function entry addresses are selected.
     pub addresses: Vec<u64>,
-}
-
-impl Default for FunctionFilter {
-    fn default() -> Self {
-        Self {
-            min_function_size: 0,
-            max_functions: 0,
-            addresses: Vec::new(),
-        }
-    }
 }
 
 impl FunctionFilter {

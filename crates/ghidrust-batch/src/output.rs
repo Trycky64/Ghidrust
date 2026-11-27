@@ -17,6 +17,7 @@ pub enum OutputFormat {
 }
 
 impl OutputFormat {
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "jsonl" | "json" => Some(Self::Jsonl),
@@ -131,7 +132,7 @@ impl OutputWriter {
                     leaf_count: outcome.leaf_count,
                 };
                 serde_json::to_writer(&mut self.writer, &record)
-                    .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+                    .map_err(io::Error::other)?;
                 writeln!(self.writer)?;
             }
             OutputFormat::CFile => {

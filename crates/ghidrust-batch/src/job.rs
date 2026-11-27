@@ -130,7 +130,7 @@ mod imp {
 
         pub fn assign(&self, child: &std::process::Child) -> Result<(), String> {
             use std::os::windows::io::AsRawHandle;
-            let process = child.as_raw_handle() as *mut c_void;
+            let process = child.as_raw_handle();
             let ok = unsafe { AssignProcessToJobObject(self.0 .0, process) };
             if ok == 0 {
                 return Err(last_error("AssignProcessToJobObject(worker)"));

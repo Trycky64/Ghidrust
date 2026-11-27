@@ -266,7 +266,7 @@ fn main_model(line: &str, st: &St) -> Option<(St, bool)> {
             let (_, w) = reg(ops[0]);
             let imm = u64::from_str_radix(ops[2].trim_start_matches("0x"), 16).unwrap();
             let a = lanes(&st.z[reg(ops[1]).0][..w], e);
-            let per = if mn == "vpermq" { 4 } else { 4 };
+            let per = 4;
             let mut r = Vec::new();
             for blk in 0..a.len() / per {
                 for i in 0..per {
@@ -342,6 +342,7 @@ fn evex_lifting_matches_reference_model() {
                 regs: HashMap::new(),
                 mem: st.mem.to_vec(),
             };
+            #[allow(clippy::needless_range_loop)]
             for n in 0..32usize {
                 it.regs
                     .insert((1, 0x2000 + n as u64), st.z[n][0..16].to_vec());
@@ -350,6 +351,7 @@ fn evex_lifting_matches_reference_model() {
                 it.regs
                     .insert((1, 0x2200 + n as u64), st.z[n][32..64].to_vec());
             }
+            #[allow(clippy::needless_range_loop)]
             for n in 0..8usize {
                 it.regs
                     .insert((1, 0x2400 + n as u64), st.k[n].to_le_bytes().to_vec());

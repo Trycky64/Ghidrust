@@ -175,10 +175,13 @@ pub struct SyntheticTask {
     pub instructions: Vec<Instruction>,
 }
 
+/// Worker reply: (stdout payload, stderr payload) or an error string.
+type WorkerReply = Result<(Vec<u8>, Vec<u8>), String>;
+
 struct WorkerProcess {
     child: Child,
     input: ChildStdin,
-    output: StdReceiver<Result<(Vec<u8>, Vec<u8>), String>>,
+    output: StdReceiver<WorkerReply>,
     metadata_sent: bool,
     request_buffer: Vec<u8>,
 }
@@ -596,7 +599,7 @@ impl BatchEngine {
                     system_commit_peak.max(memory::system_commit_used_bytes().unwrap_or(0));
             }
             completed += 1;
-            if completed % 100 == 0 || completed == attempted {
+            if completed.is_multiple_of(100) || completed == attempted {
                 let elapsed = started.elapsed().as_secs_f64();
                 let rate = completed as f64 / elapsed.max(0.001);
                 let eta = (attempted - completed) as f64 / rate.max(0.001);
@@ -640,6 +643,7 @@ impl BatchEngine {
         ))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn result(
         &self,
         binary: String,
@@ -833,6 +837,7 @@ impl BatchEngine {
         )
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn run_synthetic_workload(
         worker: PathBuf,
         output_dir: PathBuf,
@@ -942,7 +947,7 @@ impl BatchEngine {
             export_us = export_us.saturating_add(export_started.elapsed().as_micros() as u64);
             peak = peak.max(memory::current_committed_bytes());
             completed += 1;
-            if completed % 100 == 0 || completed == count {
+            if completed.is_multiple_of(100) || completed == count {
                 system_commit_peak =
                     system_commit_peak.max(memory::system_commit_used_bytes().unwrap_or(0));
                 let elapsed = started.elapsed().as_secs_f64();
@@ -1025,6 +1030,7 @@ impl BatchEngine {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn worker_loop(
     rx: Receiver<BatchTask>,
     tx: crossbeam_channel::Sender<FunctionOutcome>,

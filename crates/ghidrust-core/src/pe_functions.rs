@@ -281,11 +281,11 @@ fn verified_chained_jump_table(
     table: RuntimeFunction,
     records: &[RuntimeFunction],
 ) -> Option<String> {
-    if !table.chained || table.begin_rva % 4 != 0 || table.end_rva <= table.begin_rva {
+    if !table.chained || !table.begin_rva.is_multiple_of(4) || table.end_rva <= table.begin_rva {
         return None;
     }
     let table_len = table.end_rva.checked_sub(table.begin_rva)? as usize;
-    if table_len < 8 || table_len > 256 || table_len % 4 != 0 {
+    if !(8..=256).contains(&table_len) || !table_len.is_multiple_of(4) {
         return None;
     }
 
@@ -353,7 +353,7 @@ fn verified_chained_jump_table(
         return None;
     }
 
-    let Some(load_index) = find_bounded_rva_dispatch(
+    let load_index = find_bounded_rva_dispatch(
         prog.image_base,
         table.begin_rva,
         targets.len(),
@@ -361,9 +361,7 @@ fn verified_chained_jump_table(
         &instruction_starts,
         owner.begin_va,
         owner.end_va,
-    ) else {
-        return None;
-    };
+    )?;
 
     for target_rva in &targets {
         let target_va = prog.image_base.checked_add(*target_rva as u64)?;
@@ -853,7 +851,7 @@ fn chained_runtime_begin(data: &[u8], unwind_off: usize) -> Option<u32> {
     let count_codes = data[unwind_off + 2] as usize;
     // UNWIND_CODE array is CountOfCodes entries of 2 bytes, then align to even count.
     let mut code_bytes = count_codes * 2;
-    if count_codes % 2 != 0 {
+    if !count_codes.is_multiple_of(2) {
         code_bytes += 2;
     }
     let chain_off = unwind_off + 4 + code_bytes;

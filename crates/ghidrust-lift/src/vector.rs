@@ -375,7 +375,7 @@ impl B<'_> {
 pub(crate) fn try_lift(ctx: &mut LiftCtx, insn: &Instruction) -> Option<Vec<PcodeOp>> {
     let m = insn.mnemonic.as_str();
     let legacy = !(m.starts_with('v') || m.starts_with('k'));
-    let base = if m.starts_with('v') { &m[1..] } else { m };
+    let base = m.strip_prefix('v').unwrap_or(m);
     let parts: Vec<&str> = insn
         .operands
         .split(", ")
