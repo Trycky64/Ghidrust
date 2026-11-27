@@ -452,8 +452,12 @@ fn build(cur: &mut Cur<'_>, p: Pfx, row: &Row, m3: bool) -> Result<Option<(Strin
     let l_bytes: u32 = if p.mode == LEG {
         16
     } else if evex {
-        if rr && row.rnd != 0 && !toks.iter().any(|t| t.ends_with('x') && t.starts_with('V')) {
-            64
+        if rr && row.rnd != 0 {
+            if toks.iter().any(|t| t.ends_with('x') && t.starts_with('V')) {
+                16
+            } else {
+                64
+            }
         } else {
             match p.l {
                 0 => 16,

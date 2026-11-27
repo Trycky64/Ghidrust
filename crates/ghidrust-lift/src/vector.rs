@@ -28,6 +28,8 @@ enum Opd {
     },
     I(u64),
     K(u8, u8),
+    /// EVEX embedded rounding/SAE: Some(0..3) = rn/rd/ru/rz, None = plain {sae}.
+    R(Option<u8>),
 }
 
 fn deco(s: &str) -> (&str, u8, bool, u32) {
@@ -52,6 +54,14 @@ fn deco(s: &str) -> (&str, u8, bool, u32) {
 }
 
 fn parse_opd(s: &str) -> Option<Opd> {
+    match s.trim() {
+        "{rn-sae}" => return Some(Opd::R(Some(0))),
+        "{rd-sae}" => return Some(Opd::R(Some(1))),
+        "{ru-sae}" => return Some(Opd::R(Some(2))),
+        "{rz-sae}" => return Some(Opd::R(Some(3))),
+        "{sae}" => return Some(Opd::R(None)),
+        _ => {}
+    }
     let (base, k, z, bc) = deco(s);
     for (pfx, bytes) in [("xmm", 16u32), ("ymm", 32), ("zmm", 64)] {
         if let Some(num) = base.strip_prefix(pfx) {
@@ -99,6 +109,7 @@ struct B<'a> {
     addr: u64,
     len: u8,
     legacy: bool,
+    rnd: Option<u8>,
     note: String,
 }
 
@@ -216,7 +227,7 @@ impl B<'_> {
             Opd::M { m, .. } => self.load(m, bytes),
             Opd::G { reg, size } => reg.as_varnode(*size),
             Opd::K(n, _) => kreg(*n),
-            Opd::I(_) => return None,
+            Opd::I(_) | Opd::R(_) => return None,
         })
     }
 
@@ -296,6 +307,14 @@ impl B<'_> {
         self.cat(&out)
     }
 
+    /// Float op; an embedded rounding mode rides along as an extra constant input (0 rn,1 rd,2 ru,3 rz).
+    fn fl(&mut self, op: OpCode, e: u32, mut ins: Vec<Varnode>) -> Varnode {
+        if let Some(m) = self.rnd {
+            ins.push(self.c(m as u64, 1));
+        }
+        self.un(op, e, ins)
+    }
+
     fn one(&mut self, kind: &str, x: Varnode, y: Varnode, e: u32) -> Varnode {
         match kind {
             "add" => self.un(OpCode::IntAdd, e, vec![x, y]),
@@ -316,10 +335,10 @@ impl B<'_> {
                 let c = self.un(OpCode::IntSLess, 1, vec![y, x]);
                 self.all_ones_cmp(c, e)
             }
-            "fadd" => self.un(OpCode::FloatAdd, e, vec![x, y]),
-            "fsub" => self.un(OpCode::FloatSub, e, vec![x, y]),
-            "fmul" => self.un(OpCode::FloatMult, e, vec![x, y]),
-            "fdiv" => self.un(OpCode::FloatDiv, e, vec![x, y]),
+            "fadd" => self.fl(OpCode::FloatAdd, e, vec![x, y]),
+            "fsub" => self.fl(OpCode::FloatSub, e, vec![x, y]),
+            "fmul" => self.fl(OpCode::FloatMult, e, vec![x, y]),
+            "fdiv" => self.fl(OpCode::FloatDiv, e, vec![x, y]),
             _ => unreachable!(),
         }
     }
@@ -367,12 +386,18 @@ pub(crate) fn try_lift(ctx: &mut LiftCtx, insn: &Instruction) -> Option<Vec<Pcod
     for p in &parts {
         o.push(parse_opd(p)?);
     }
+    let mut rnd = None;
+    if let Some(Opd::R(m)) = o.last() {
+        rnd = *m;
+        o.pop();
+    }
     let mut b = B {
         ctx,
         ops: Vec::new(),
         addr: insn.address,
         len: insn.length,
         legacy,
+        rnd,
         note: format!("{} {}", insn.mnemonic, insn.operands),
     };
     lift_inner(&mut b, base, &mut o)?;
@@ -758,6 +783,82 @@ fn lift_shuffle(
 
 fn lift_misc(b: &mut B<'_>, base: &str, o: &[Opd], bytes: u32) -> Option<()> {
     let dst = o[0].clone();
+    if let Some(sfx) = base
+        .strip_prefix("pmovzx")
+        .map(|x| (x, false))
+        .or_else(|| base.strip_prefix("pmovsx").map(|x| (x, true)))
+    {
+        let (names, signed) = sfx;
+        let sz = |c: char| match c {
+            'b' => Some(1u32),
+            'w' => Some(2),
+            'd' => Some(4),
+            'q' => Some(8),
+            _ => None,
+        };
+        let mut ch = names.chars();
+        let se = sz(ch.next()?)?;
+        let de = sz(ch.next()?)?;
+        let n = bytes / de;
+        let sb = n * se;
+        let raw = match o.get(1)? {
+            Opd::V { n: r, .. } => {
+                let v = b.vread(*r, if sb <= 16 { 16 } else { 32 });
+                b.sub(&v, 0, sb)
+            }
+            Opd::M { m, .. } => b.load(m, sb),
+            _ => return None,
+        };
+        let opc = if signed {
+            OpCode::IntSExt
+        } else {
+            OpCode::IntZExt
+        };
+        let mut out = Vec::new();
+        for l in b.lanes(&raw, se) {
+            out.push(if se == de { l } else { b.un(opc, de, vec![l]) });
+        }
+        let r = b.cat(&out);
+        b.put(&dst, r, de);
+        return Some(());
+    }
+    if base == "pternlogd" || base == "pternlogq" {
+        let e = if base == "pternlogd" { 4 } else { 8 };
+        let imm = match o.last()? {
+            Opd::I(v) => *v,
+            _ => return None,
+        };
+        let a = b.read(&dst, bytes)?;
+        let x = b.read(o.get(1)?, bytes)?;
+        let y = b.read(o.get(2)?, bytes)?;
+        let nots: Vec<Varnode> = [&a, &x, &y]
+            .iter()
+            .map(|v| b.un(OpCode::IntNot, bytes, vec![(*v).clone()]))
+            .collect();
+        let mut acc = b.zero(bytes);
+        for i in 0..8usize {
+            if (imm >> i) & 1 == 0 {
+                continue;
+            }
+            let pick = |bit: usize, pos: &Varnode, k: usize| {
+                if bit == 1 {
+                    pos.clone()
+                } else {
+                    nots[k].clone()
+                }
+            };
+            let (pa, pb, pc) = (
+                pick((i >> 2) & 1, &a, 0),
+                pick((i >> 1) & 1, &x, 1),
+                pick(i & 1, &y, 2),
+            );
+            let t = b.un(OpCode::IntAnd, bytes, vec![pa, pb]);
+            let t = b.un(OpCode::IntAnd, bytes, vec![t, pc]);
+            acc = b.un(OpCode::IntOr, bytes, vec![acc, t]);
+        }
+        b.put(&dst, acc, e);
+        return Some(());
+    }
     match base {
         "broadcastss" | "pbroadcastd" | "broadcastsd" | "pbroadcastq" | "pbroadcastb"
         | "pbroadcastw" => {
@@ -875,6 +976,9 @@ fn lift_misc(b: &mut B<'_>, base: &str, o: &[Opd], bytes: u32) -> Option<()> {
         }
         "addss" | "addsd" | "subss" | "subsd" | "mulss" | "mulsd" | "divss" | "divsd"
         | "sqrtss" | "sqrtsd" => {
+            if matches!(&dst, Opd::V { k, .. } if *k != 0) {
+                return None;
+            }
             let e = if base.ends_with("ss") { 4 } else { 8 };
             let kind = match &base[..base.len() - 2] {
                 "add" => "fadd",
@@ -899,7 +1003,7 @@ fn lift_misc(b: &mut B<'_>, base: &str, o: &[Opd], bytes: u32) -> Option<()> {
                 _ => return None,
             };
             let r0 = if kind == "sqrt" {
-                b.un(OpCode::FloatSqrt, e, vec![c0])
+                b.fl(OpCode::FloatSqrt, e, vec![c0])
             } else {
                 b.one(kind, a0, c0, e)
             };
@@ -913,7 +1017,7 @@ fn lift_misc(b: &mut B<'_>, base: &str, o: &[Opd], bytes: u32) -> Option<()> {
             let a = b.read(&o[1], bytes)?;
             let mut out = Vec::new();
             for l in b.lanes(&a, e) {
-                out.push(b.un(OpCode::FloatSqrt, e, vec![l]));
+                out.push(b.fl(OpCode::FloatSqrt, e, vec![l]));
             }
             let r = b.cat(&out);
             b.put(&dst, r, e);

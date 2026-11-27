@@ -42,6 +42,57 @@ fn from_u128(v: u128, n: usize) -> Vec<u8> {
         .collect()
 }
 
+macro_rules! rounded_fn {
+    ($name:ident, $t:ty) => {
+        /// Float op with optional directed rounding (0 rn, 1 rd, 2 ru, 3 rz) using error-free
+        /// transformations (two-sum, fused multiply-add residuals) to find the exact-result side.
+        fn $name(kind: u8, x: $t, y: $t, mode: Option<u8>) -> $t {
+            let r = match kind {
+                0 => x + y,
+                1 => x - y,
+                2 => x * y,
+                3 => x / y,
+                _ => x.sqrt(),
+            };
+            let mode = match mode {
+                None | Some(0) => return r,
+                Some(m) => m,
+            };
+            if !r.is_finite() {
+                return r;
+            }
+            let err: $t = match kind {
+                0 | 1 => {
+                    let y = if kind == 1 { -y } else { y };
+                    let bb = r - x;
+                    (x - (r - bb)) + (y - bb)
+                }
+                2 => x.mul_add(y, -r),
+                3 => {
+                    let rem = (-r).mul_add(y, x);
+                    if y < 0.0 {
+                        -rem
+                    } else {
+                        rem
+                    }
+                }
+                _ => (-r).mul_add(r, x),
+            };
+            let up = err > 0.0;
+            let down = err < 0.0;
+            match mode {
+                1 if down => r.next_down(),
+                2 if up => r.next_up(),
+                3 if r > 0.0 && down => r.next_down(),
+                3 if r < 0.0 && up => r.next_up(),
+                _ => r,
+            }
+        }
+    };
+}
+rounded_fn!(rounded_f32, f32);
+rounded_fn!(rounded_f64, f64);
+
 fn fl(b: &[u8]) -> F80 {
     match b.len() {
         4 => F80::from_f64(f32::from_le_bytes(b.try_into().unwrap()) as f64),
@@ -216,32 +267,30 @@ impl Interp {
                 | OpCode::FloatMult
                 | OpCode::FloatDiv
                 | OpCode::FloatSqrt => {
-                    let f = |x: f64, y: f64| match op.opcode {
-                        OpCode::FloatAdd => x + y,
-                        OpCode::FloatSub => x - y,
-                        OpCode::FloatMult => x * y,
-                        OpCode::FloatDiv => x / y,
-                        _ => x.sqrt(),
+                    let mode = inp
+                        .get(if op.opcode == OpCode::FloatSqrt { 1 } else { 2 })
+                        .map(|m| m[0]);
+                    let kind = match op.opcode {
+                        OpCode::FloatAdd => 0,
+                        OpCode::FloatSub => 1,
+                        OpCode::FloatMult => 2,
+                        OpCode::FloatDiv => 3,
+                        _ => 4,
                     };
                     if osz == 4 {
                         let x = f32::from_le_bytes(inp[0][..4].try_into().unwrap());
                         let y = inp
                             .get(1)
+                            .filter(|_| kind != 4)
                             .map_or(0.0, |v| f32::from_le_bytes(v[..4].try_into().unwrap()));
-                        let r = match op.opcode {
-                            OpCode::FloatAdd => x + y,
-                            OpCode::FloatSub => x - y,
-                            OpCode::FloatMult => x * y,
-                            OpCode::FloatDiv => x / y,
-                            _ => x.sqrt(),
-                        };
-                        Some(r.to_le_bytes().to_vec())
+                        Some(rounded_f32(kind, x, y, mode).to_le_bytes().to_vec())
                     } else {
                         let x = f64::from_le_bytes(inp[0][..8].try_into().unwrap());
                         let y = inp
                             .get(1)
+                            .filter(|_| kind != 4)
                             .map_or(0.0, |v| f64::from_le_bytes(v[..8].try_into().unwrap()));
-                        Some(f(x, y).to_le_bytes().to_vec())
+                        Some(rounded_f64(kind, x, y, mode).to_le_bytes().to_vec())
                     }
                 }
                 other => panic!("interpreter: unsupported {other:?}"),

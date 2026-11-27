@@ -13675,3 +13675,9 @@ ded9	fcompp		fcompp
 dbe2	fnclex		fnclex
 dbe3	fninit		fninit
 dfe0	fnstsw	ax	fnstsw ax
+62f16e7858cb	vaddss	xmm1,xmm2,xmm3{rz-sae}	vaddss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef3858cb	vaddsd	xmm1,xmm2,xmm3{rd-sae}	vaddsd xmm1, xmm2, xmm3, {rd-sae}
+62f16e585ccb	vsubss	xmm1,xmm2,xmm3{ru-sae}	vsubss xmm1, xmm2, xmm3, {ru-sae}
+62f1ef1859cb	vmulsd	xmm1,xmm2,xmm3{rn-sae}	vmulsd xmm1, xmm2, xmm3, {rn-sae}
+62f16e785ecb	vdivss	xmm1,xmm2,xmm3{rz-sae}	vdivss xmm1, xmm2, xmm3, {rz-sae}
+62f1ef3851cb	vsqrtsd	xmm1,xmm2,xmm3{rd-sae}	vsqrtsd xmm1, xmm2, xmm3, {rd-sae}

@@ -69,7 +69,7 @@ fn deco(s: &str) -> (usize, bool) {
 }
 
 /// Source operand bytes (width `w`): register, [r8(+d)] memory or broadcast memory.
-fn src(s: &str, st: &St, w: usize, e: usize) -> Vec<u8> {
+fn src(s: &str, st: &St, w: usize, _e: usize) -> Vec<u8> {
     let s = s.split('{').next().unwrap().trim();
     let bc = s.contains("dword") || s.contains("qword");
     let _ = bc;
@@ -377,8 +377,4 @@ fn evex_lifting_matches_reference_model() {
         "evex: modelled+compared={checked} not-lifted={honest_unlifted:?} mismatches={bad:?}"
     );
     assert!(bad.is_empty());
-    assert!(
-        honest_unlifted.iter().any(|s| s.contains("rn-sae")),
-        "embedded rounding must stay unlifted"
-    );
 }

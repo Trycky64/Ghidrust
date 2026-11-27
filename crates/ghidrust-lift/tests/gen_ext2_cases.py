@@ -70,6 +70,11 @@ for i in range(4):
 for n in ("sha1nexte", "sha1msg1", "sha1msg2", "sha256msg1", "sha256msg2"):
     add(f"{n} xmm0, xmm1", "sha", "vec"); add(f"{n} xmm3, [r8+0x20]", "sha", "vec")
 add("sha256rnds2 xmm1, xmm2, xmm0", "sha", "vec"); add("sha256rnds2 xmm3, [r8], xmm0", "sha", "vec")
+for kind in ("zx", "sx"):
+    for pair in ("bw", "bd", "bq", "wd", "wq", "dq"):
+        add(f"pmov{kind}{pair} xmm0, xmm1", "sse4.1", "vec"); add(f"pmov{kind}{pair} xmm2, [r8+8]", "sse4.1", "vec")
+        add(f"vpmov{kind}{pair} xmm0, xmm1", "avx", "vec")
+        add(f"vpmov{kind}{pair} ymm0, xmm1", "avx2", "vec"); add(f"vpmov{kind}{pair} ymm3, [r8+8]", "avx2", "vec")
 R32 = ["eax", "ecx", "edx", "r9d", "r11d"]
 R64 = ["rax", "rcx", "rdx", "r9", "r11"]
 for R, M in ((R32, "dword"), (R64, "qword")):

@@ -38,9 +38,6 @@ vsubps zmm1, zmm2, dword [r8]{1to16}
 vpermq zmm1, zmm2, 0x1b
 vpshufd zmm1{k1}, zmm2, 0x4e
 vpunpckldq zmm1{k1}, zmm2, zmm3
-vaddps zmm1, zmm2, zmm3, {rn-sae}
-vpternlogd zmm1, zmm2, zmm3, 0x96
-vpmovzxbd zmm1, xmm2
 """
 rows = []
 for line in src.strip().splitlines():

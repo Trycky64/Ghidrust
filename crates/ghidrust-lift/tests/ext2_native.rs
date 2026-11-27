@@ -58,6 +58,9 @@ fn has(feat: &str) -> bool {
     let l7 = __cpuid_count(7, 0);
     let avx = d!("avx");
     match feat {
+        "sse4.1" => d!("sse4.1"),
+        "avx" => avx,
+        "avx2" => avx && d!("avx2"),
         "aes" => d!("aes"),
         "aesavx" => d!("aes") && avx,
         "vaes" => avx && d!("avx2") && (l7.ecx >> 9) & 1 == 1,
