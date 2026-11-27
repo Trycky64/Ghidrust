@@ -35,6 +35,8 @@ pub enum FunctionSeedKind {
     Prologue,
     Manual,
     Synthesized,
+    CallTarget,
+    ImportThunk,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

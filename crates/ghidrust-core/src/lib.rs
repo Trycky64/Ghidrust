@@ -13,6 +13,7 @@ pub mod disasm;
 pub mod edits;
 pub mod elf;
 pub mod error;
+pub mod function_flow;
 pub mod gpu_analyzers;
 pub mod imports;
 pub mod inflate;
@@ -97,7 +98,8 @@ pub use pe_functions::{
     create_function, create_function_with_kind, functions_from_runtime, grow_function,
     grow_function_report, parse_export_code_vas, parse_runtime_functions,
     parse_runtime_functions_report, runtime_function_containing, GrowBudget, GrowReport, GrowStop,
-    RejectedRuntimeFunction, RuntimeFunction, RuntimeFunctionParseReport,
+    InvalidRuntimeRow, RejectedRuntimeFunction, RuntimeFunction, RuntimeFunctionParseReport,
+    UnwindIssue,
 };
 pub use process::{
     launch_command_line, live_process_info_json, process_attach, process_attach_opts,

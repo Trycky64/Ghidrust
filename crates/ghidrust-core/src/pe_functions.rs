@@ -22,6 +22,19 @@ pub struct RuntimeFunction {
     pub end_va: u64,
     /// True when UNWIND_INFO.Flags includes UNW_FLAG_CHAININFO.
     pub chained: bool,
+    /// Evidence that UNWIND_INFO or the entry bytes contradict the record.
+    /// The range is still reported; this never removes a function.
+    pub unwind_issue: Option<UnwindIssue>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UnwindIssue {
+    UnwindUnmapped,
+    BadVersion,
+    PrologPastEnd,
+    BadUnwindCodes,
+    CodeOffsetPastProlog,
+    EntryUndecodable,
 }
 
 /// Result of reading the PE exception directory. Verified jump-table ranges
@@ -30,6 +43,15 @@ pub struct RuntimeFunction {
 pub struct RuntimeFunctionParseReport {
     pub functions: Vec<RuntimeFunction>,
     pub rejected_jump_tables: Vec<RejectedRuntimeFunction>,
+    /// Rows dropped because the range cannot be code; each carries its reason.
+    pub rejected_invalid: Vec<InvalidRuntimeRow>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InvalidRuntimeRow {
+    pub begin_rva: u32,
+    pub end_rva: u32,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -68,18 +90,32 @@ pub fn parse_runtime_functions_report(prog: &Program) -> RuntimeFunctionParseRep
     let end_off = off + exc_size as usize;
     let image_base = prog.image_base;
     let mut out = Vec::new();
+    let mut rejected_invalid = Vec::new();
     while off + 12 <= end_off.min(data.len()) {
         let begin_rva = rdu32(data, off);
         let end_rva = rdu32(data, off + 4);
         let unwind_rva = rdu32(data, off + 8);
         off += 12;
+        if begin_rva == 0 && end_rva == 0 && unwind_rva == 0 {
+            continue;
+        }
         if begin_rva == 0 || end_rva <= begin_rva {
+            rejected_invalid.push(InvalidRuntimeRow {
+                begin_rva,
+                end_rva,
+                reason: "BeginAddress is zero or EndAddress <= BeginAddress".into(),
+            });
             continue;
         }
         let (Some(begin_va), Some(end_va)) = (
             image_base.checked_add(begin_rva as u64),
             image_base.checked_add(end_rva as u64),
         ) else {
+            rejected_invalid.push(InvalidRuntimeRow {
+                begin_rva,
+                end_rva,
+                reason: "RVA overflows the 64-bit address space".into(),
+            });
             continue;
         };
         // The exception directory describes code ranges. Reject malformed or
@@ -89,6 +125,11 @@ pub fn parse_runtime_functions_report(prog: &Program) -> RuntimeFunctionParseRep
         // are accepted, but unmapped gaps and non-executable regions are not.
         let mapped_executable_range = range_is_fully_executable(prog, begin_va, end_va);
         if !mapped_executable_range {
+            rejected_invalid.push(InvalidRuntimeRow {
+                begin_rva,
+                end_rva,
+                reason: "range is not fully inside mapped executable sections".into(),
+            });
             continue;
         }
         let chained = unwind_is_chained(data, unwind_rva);
@@ -101,10 +142,14 @@ pub fn parse_runtime_functions_report(prog: &Program) -> RuntimeFunctionParseRep
             begin_va,
             end_va,
             chained,
+            unwind_issue: verify_unwind(prog, data, begin_va, begin_rva, end_rva, unwind_rva),
         });
     }
 
-    let mut report = RuntimeFunctionParseReport::default();
+    let mut report = RuntimeFunctionParseReport {
+        rejected_invalid,
+        ..Default::default()
+    };
     for function in out.iter().copied() {
         if let Some(reason) = verified_chained_jump_table(prog, data, function, &out) {
             report
@@ -115,6 +160,68 @@ pub fn parse_runtime_functions_report(prog: &Program) -> RuntimeFunctionParseRep
         }
     }
     report
+}
+
+/// Walk UNWIND_INFO and check the record is self-consistent. The UNWIND_CODE
+/// slot counts must sum exactly to CountOfCodes, prolog offsets must lie within
+/// SizeOfProlog, and SizeOfProlog must fit in the function.
+fn verify_unwind(
+    prog: &Program,
+    data: &[u8],
+    begin_va: u64,
+    begin_rva: u32,
+    end_rva: u32,
+    unwind_rva: u32,
+) -> Option<UnwindIssue> {
+    let Some(off) = rva_to_file(data, (unwind_rva & !1) as u64) else {
+        return Some(UnwindIssue::UnwindUnmapped);
+    };
+    if unwind_rva & 1 == 0 && off + 4 <= data.len() {
+        let version = data[off] & 7;
+        if version != 1 && version != 2 {
+            return Some(UnwindIssue::BadVersion);
+        }
+        let prolog = data[off + 1] as u32;
+        if prolog > end_rva - begin_rva {
+            return Some(UnwindIssue::PrologPastEnd);
+        }
+        let count = data[off + 2] as usize;
+        if off + 4 + count * 2 > data.len() {
+            return Some(UnwindIssue::BadUnwindCodes);
+        }
+        let mut slot = 0;
+        while slot < count {
+            let code_off = data[off + 4 + slot * 2] as u32;
+            let op = data[off + 4 + slot * 2 + 1] & 0xF;
+            let info = data[off + 4 + slot * 2 + 1] >> 4;
+            let slots = match op {
+                0 | 2 | 3 | 10 => 1,
+                1 => {
+                    if info == 0 {
+                        2
+                    } else {
+                        3
+                    }
+                }
+                4 | 8 => 2,
+                5 | 9 => 3,
+                6 | 7 if version == 2 => 1,
+                _ => return Some(UnwindIssue::BadUnwindCodes),
+            };
+            if !(op == 6 || op == 7 && version == 2) && code_off > prolog {
+                return Some(UnwindIssue::CodeOffsetPastProlog);
+            }
+            slot += slots;
+        }
+        if slot != count {
+            return Some(UnwindIssue::BadUnwindCodes);
+        }
+    }
+    let probe = prog.read_va(begin_va, 15)?;
+    if decode_one(&probe, begin_va).is_err() {
+        return Some(UnwindIssue::EntryUndecodable);
+    }
+    None
 }
 
 fn range_is_fully_executable(prog: &Program, begin_va: u64, end_va: u64) -> bool {
