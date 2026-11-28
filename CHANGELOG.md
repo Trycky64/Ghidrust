@@ -2,6 +2,14 @@
 
 All notable changes to this community continuation of [oofz/Ghidrust](https://github.com/oofz/Ghidrust). Entries describe only what the repository history and the documents under `docs/` show. Measurements are specific to the binaries named in those documents.
 
+## v0.2.0-rc.3 (release candidate)
+
+Supersedes v0.2.0-rc.2, whose tagged commit had a failing CI run on Windows (a differential test, not product code). Product code is identical to rc.2.
+
+### Fixed
+
+- Test only: the addr32 string-instruction differential test no longer fails on hosts that zero-extend ECX/ESI/EDI on a zero-count repeated string op; the expectation is derived from a native probe.
+
 ## v0.2.0-rc.2 (release candidate)
 
 ### Added
