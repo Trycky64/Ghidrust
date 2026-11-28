@@ -1952,6 +1952,43 @@ mod tests {
     use ghidrust_net_schema::DigFinding;
     use std::sync::mpsc;
 
+    static RULES_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Points GHIDRUST_RULES_DIR at a fresh temp dir so tests ignore the user's installed pack.
+    struct IsolatedRules {
+        _lock: std::sync::MutexGuard<'static, ()>,
+        dir: PathBuf,
+        prev: Option<std::ffi::OsString>,
+    }
+
+    impl IsolatedRules {
+        fn new(tag: &str) -> Self {
+            let lock = RULES_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            let dir = std::env::temp_dir().join(format!(
+                "gui-rules-{tag}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            let prev = std::env::var_os("GHIDRUST_RULES_DIR");
+            std::env::set_var("GHIDRUST_RULES_DIR", &dir);
+            Self { _lock: lock, dir, prev }
+        }
+    }
+
+    impl Drop for IsolatedRules {
+        fn drop(&mut self) {
+            match &self.prev {
+                Some(v) => std::env::set_var("GHIDRUST_RULES_DIR", v),
+                None => std::env::remove_var("GHIDRUST_RULES_DIR"),
+            }
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
     fn fixture_pe() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/tiny_x64.pe")
     }
@@ -2071,6 +2108,7 @@ mod tests {
 
     #[test]
     fn run_detect_clears_prior_alerts_immediately() {
+        let _iso = IsolatedRules::new("clear");
         let mut st = NetworkState::default();
         st.alerts.push(Alert {
             id: "old".into(),
@@ -2432,6 +2470,7 @@ mod tests {
 
     #[test]
     fn run_detect_on_path_via_worker() {
+        let _iso = IsolatedRules::new("worker");
         let pe = fixture_pe();
         let mut st = NetworkState::default();
         // Raw PE is accepted as a single synthetic frame blob by read_frames.
@@ -2517,6 +2556,7 @@ mod tests {
         let arch = dir.join("mini.tar.gz");
         std::fs::write(&arch, &bytes).unwrap();
         let dest = dir.join("rules-root");
+        let _iso = IsolatedRules::new("install");
         std::env::set_var("GHIDRUST_RULES_DIR", dest.display().to_string());
         let mut st = NetworkState::default();
         let rep = st.install_et_open_from_archive(&arch).expect("install");
@@ -2529,7 +2569,6 @@ mod tests {
             rep.skip_reasons
         );
         assert!(st.ruleset.as_ref().map(|r| !r.rules.is_empty()).unwrap_or(false));
-        std::env::remove_var("GHIDRUST_RULES_DIR");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
