@@ -1266,6 +1266,22 @@ fn string_case(
         insn.operands
     );
     let (sb, db) = base;
+    let rep = matches!(bytes[0], 0xf2 | 0xf3);
+    let upper = if !(addr32 && rep) {
+        (false, false, false)
+    } else {
+        let (rsi_p, rdi_p, rcx_p) = (
+            (sb as u64) | 0x5555_0000_0000,
+            (db as u64) | 0x6666_0000_0000,
+            0x7777_0000_0000u64,
+        );
+        let (_, rc, rs, rd, _) = unsafe { native(0, rcx_p, rsi_p, rdi_p, 0x202) };
+        (
+            rc == rcx_p & 0xffff_ffff,
+            rs == rsi_p & 0xffff_ffff,
+            rd == rdi_p & 0xffff_ffff,
+        )
+    };
     let mut runs = 0;
     for backward in [false, true] {
         for count in [0u64, 1, 3, 5] {
@@ -1338,21 +1354,35 @@ fn string_case(
                             "{name} back={backward} cnt={count} var={variant} rax={rax:#x} fl={fl:#x}"
                         );
                         assert_eq!(m.gpr[0], ra, "rax {ctx}");
-                        // With a 32-bit address size and a zero count, no iteration runs. Whether the
-                        // CPU then zero-extends ECX into RCX is microarchitecture-dependent (observed
-                        // to differ between CI hosts), so accept either value in that one case.
-                        let rcx_undefined_upper = addr32 && count == 0;
-                        if rcx_undefined_upper {
-                            assert!(
-                                rc == m.gpr[1] || rc == (rcx_in & 0xffff_ffff),
-                                "rcx {ctx}: native {rc:#x}, model {:#x}",
-                                m.gpr[1]
-                            );
+                        // A repeated string op with a 32-bit address size and a zero count runs no
+                        // iteration. The manuals do not say whether the CPU still zero-extends
+                        // ECX/ESI/EDI into the 64-bit registers there, and hosts differ, so the
+                        // expectation comes from running the same instruction once on this host.
+                        let (e_rcx, e_rsi, e_rdi) = if addr32 && rep && count == 0 {
+                            (
+                                if upper.0 {
+                                    rcx_in & 0xffff_ffff
+                                } else {
+                                    rcx_in
+                                },
+                                if upper.1 {
+                                    rsi_in & 0xffff_ffff
+                                } else {
+                                    rsi_in
+                                },
+                                if upper.2 {
+                                    rdi_in & 0xffff_ffff
+                                } else {
+                                    rdi_in
+                                },
+                            )
                         } else {
-                            assert_eq!(m.gpr[1], rc, "rcx {ctx}");
-                        }
-                        assert_eq!(m.gpr[6], rs, "rsi {ctx}");
-                        assert_eq!(m.gpr[7], rd, "rdi {ctx}");
+                            (rc, rs, rd)
+                        };
+                        assert_eq!(m.gpr[1], e_rcx, "rcx {ctx}");
+                        assert_eq!(m.gpr[6], e_rsi, "rsi {ctx}");
+                        assert_eq!(m.gpr[7], e_rdi, "rdi {ctx}");
+                        assert_eq!((rc, rs, rd), (e_rcx, e_rsi, e_rdi), "native {ctx}");
                         assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
                         for i in 0..192u64 {
                             assert_eq!(
