@@ -2,6 +2,16 @@
 
 All notable changes to this community continuation of [oofz/Ghidrust](https://github.com/oofz/Ghidrust). Entries describe only what the repository history and the documents under `docs/` show. Measurements are specific to the binaries named in those documents.
 
+## v0.2.0-rc.2 (release candidate)
+
+### Added
+
+- `ghidrust list-functions <path> [-out FILE] [-json]`: lists discovered functions (same `Function Start Search` discovery as `analyze`), as JSONL with `entry`, `end`, `name`, `size`, for pipelines that need a deterministic function manifest before per-address work.
+
+### Fixed
+
+- Issue #8: `--no-resume`, `--function-timeout-seconds` and `--max-insns-per-fn` are now listed in `ghidrust --help`, documented in the README, and covered by tests of their behaviour.
+
 ## v0.2.0-rc.1 (release candidate)
 
 ### Measured results (supersede all earlier numbers)
