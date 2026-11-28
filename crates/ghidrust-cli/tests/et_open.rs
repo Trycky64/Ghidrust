@@ -8,7 +8,9 @@ fn bin() -> PathBuf {
 }
 
 fn archive() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    // Generated inputs go to a per-process temp dir; committed fixtures/ stay untouched.
+    let root = std::env::temp_dir().join(format!("et-open-fixtures-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("tmp root");
     let tree = root.join("et-open-mini-tree");
     ghidrust_net_rules::write_mini_et_tree(&tree).expect("tree");
     let bytes = ghidrust_net_rules::tar_gz_dir(&tree).expect("tar");
