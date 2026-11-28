@@ -24,6 +24,12 @@ CREATE_UNICODE_ENVIRONMENT = 0x00000400
 JOB_OBJECT_LIMIT_JOB_MEMORY = 0x00000200
 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 JobObjectExtendedLimitInformation = 9
+JobObjectAssociateCompletionPortInformation = 7
+JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT = 9
+JOB_OBJECT_MSG_JOB_MEMORY_LIMIT = 10
+EXIT_MEMORY_CAP_HIT = 0xE005
+# Exit codes a process gets when the OS/CRT cannot satisfy an allocation.
+NO_MEMORY_EXIT_CODES = {0xC0000017, 0xC00000FD, 0x8007000E}
 
 
 class IO_COUNTERS(ctypes.Structure):
@@ -55,6 +61,25 @@ class EXTENDED_LIMIT(ctypes.Structure):
         ("PeakProcessMemoryUsed", ctypes.c_size_t),
         ("PeakJobMemoryUsed", ctypes.c_size_t),
     ]
+
+
+class ASSOC_PORT(ctypes.Structure):
+    _fields_ = [("CompletionKey", ctypes.c_void_p), ("CompletionPort", wintypes.HANDLE)]
+
+
+def drain_cap_events(port, cap_state: dict) -> None:
+    """Consume job notifications; record any memory-limit message."""
+    while True:
+        nbytes = wintypes.DWORD()
+        key = ctypes.c_size_t()
+        ov = ctypes.c_void_p()
+        if not kernel32.GetQueuedCompletionStatus(
+                port, ctypes.byref(nbytes), ctypes.byref(key), ctypes.byref(ov), 0):
+            return
+        if nbytes.value in (JOB_OBJECT_MSG_JOB_MEMORY_LIMIT,
+                            JOB_OBJECT_MSG_PROCESS_MEMORY_LIMIT):
+            cap_state["hit"] = True
+            cap_state["events"] = cap_state.get("events", 0) + 1
 
 
 class PERFORMANCE_INFORMATION(ctypes.Structure):
@@ -120,6 +145,13 @@ kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes
 kernel32.GetExitCodeProcess.restype = wintypes.BOOL
 kernel32.TerminateJobObject.argtypes = [wintypes.HANDLE, wintypes.UINT]
 kernel32.TerminateJobObject.restype = wintypes.BOOL
+kernel32.CreateIoCompletionPort.argtypes = [
+    wintypes.HANDLE, wintypes.HANDLE, ctypes.c_size_t, wintypes.DWORD]
+kernel32.CreateIoCompletionPort.restype = wintypes.HANDLE
+kernel32.GetQueuedCompletionStatus.argtypes = [
+    wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD), ctypes.POINTER(ctypes.c_size_t),
+    ctypes.POINTER(ctypes.c_void_p), wintypes.DWORD]
+kernel32.GetQueuedCompletionStatus.restype = wintypes.BOOL
 kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
 kernel32.CloseHandle.restype = wintypes.BOOL
 psapi.GetPerformanceInfo.argtypes = [ctypes.POINTER(PERFORMANCE_INFORMATION), wintypes.DWORD]
@@ -183,6 +215,8 @@ def run(args: argparse.Namespace) -> int:
     system_commit_limit = total_commit
     reason = "completed"
     rc = 127
+    port = None
+    cap_state: dict = {"hit": False}
     try:
         limits = EXTENDED_LIMIT()
         limits.BasicLimitInformation.LimitFlags = (
@@ -215,6 +249,13 @@ def run(args: argparse.Namespace) -> int:
         wincheck(kernel32.SetInformationJobObject(
             job, JobObjectExtendedLimitInformation, ctypes.byref(limits),
             ctypes.sizeof(limits)), "SetInformationJobObject")
+        port = kernel32.CreateIoCompletionPort(
+            wintypes.HANDLE(-1), None, 0, 1)
+        wincheck(bool(port), "CreateIoCompletionPort")
+        assoc = ASSOC_PORT(None, port)
+        wincheck(kernel32.SetInformationJobObject(
+            job, JobObjectAssociateCompletionPortInformation, ctypes.byref(assoc),
+            ctypes.sizeof(assoc)), "SetInformationJobObject(port)")
         # The primary thread is still suspended: children cannot escape assignment.
         wincheck(kernel32.AssignProcessToJobObject(job, process_info.hProcess),
                  "AssignProcessToJobObject")
@@ -236,6 +277,7 @@ def run(args: argparse.Namespace) -> int:
                 kernel32.TerminateJobObject(job, 0xE002)
                 rc = 0xE002
                 break
+            drain_cap_events(port, cap_state)
             wait = kernel32.WaitForSingleObject(process_info.hProcess, 100)
             if wait == 0 and rc == 127:
                 code = wintypes.DWORD()
@@ -243,6 +285,8 @@ def run(args: argparse.Namespace) -> int:
                          "GetExitCodeProcess")
                 rc = int(code.value)
                 reason = "completed" if rc == 0 else "target_exit"
+                time.sleep(0.05)
+                drain_cap_events(port, cap_state)
                 # Closing the job in finally terminates any remaining children.
                 break
             wincheck(wait == 0x102, "WaitForSingleObject")
@@ -263,15 +307,31 @@ def run(args: argparse.Namespace) -> int:
                     cleanup_error = "could not confirm termination of suspended unassigned process"
             peak = 0
             if job:
+                if port:
+                    drain_cap_events(port, cap_state)
                 try:
                     peak = job_peak(job)
                 except OSError:
                     pass
+            raw_peak = peak
+            if rc in NO_MEMORY_EXIT_CODES:
+                cap_state["hit"] = True
+            if cap_state["hit"]:
+                # Refused requests can inflate the kernel's peak counter; the
+                # real committed ceiling is the enforced limit.
+                peak = min(peak, limit)
+                if rc in (0, 127):
+                    rc = EXIT_MEMORY_CAP_HIT
+                reason = "memory_cap_hit"
+            elif peak > limit:
+                peak = limit
             record = {
                 "timestamp": dt.datetime.now(dt.timezone.utc).isoformat(),
                 "reason": reason,
                 "exit_code": rc,
                 "job_peak_committed_bytes": peak,
+                "job_peak_raw_bytes": raw_peak,
+                "memory_cap_hit": bool(cap_state["hit"]),
                 "job_limit_bytes": limit,
                 "requested_budget_bytes": requested_limit,
                 "peak_system_commit_bytes": peak_system_commit,
@@ -280,6 +340,8 @@ def run(args: argparse.Namespace) -> int:
             }
             line = json.dumps(record, sort_keys=True)
             try:
+                if cap_state["hit"]:
+                    print(f"MEMORY_CAP_HIT limit_bytes={limit} exit_code={rc}", flush=True)
                 print(line, flush=True)
                 if args.log:
                     with open(args.log, "a", encoding="utf-8") as log:
@@ -288,6 +350,8 @@ def run(args: argparse.Namespace) -> int:
                 print(f"memory_guard: failed to write run log: {log_error}", file=sys.stderr)
         finally:
             try:
+                if port:
+                    kernel32.CloseHandle(port)
                 if proc_created:
                     kernel32.CloseHandle(process_info.hThread)
                     kernel32.CloseHandle(process_info.hProcess)

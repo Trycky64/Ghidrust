@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import json
+import subprocess
 import os
 import pathlib
 import sys
@@ -79,7 +81,7 @@ class MemoryGuardFailureTests(unittest.TestCase):
             finally:
                 guard.kernel32.CloseHandle = real_close
             self.assertEqual(rc, 0)
-            self.assertEqual(len(closed), 3, "process, thread, and job handles must close")
+            self.assertEqual(len(closed), 4, "process, thread, job, and port handles must close")
 
     def test_system_commit_uses_performance_info(self) -> None:
         committed, limit = guard.system_commit()
@@ -99,6 +101,43 @@ class MemoryGuardFailureTests(unittest.TestCase):
             args.system_commit_fraction = 0.01
             self.assertEqual(guard.run(args), 0xE001)
             self.assertFalse(marker.exists())
+
+
+def cli(code: str, gib: int = 1) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(GUARD_PATH), "--memory-gib", str(gib), "--headroom-mib", "128",
+         "--timeout", "60", "--", sys.executable, "-c", code],
+        capture_output=True, text=True, timeout=120)
+
+
+ALLOC = "x = bytearray({n}); x[::4096] = b'1' * len(x[::4096]); print('allocated')"
+CHILD = ("import subprocess,sys;"
+         "r=subprocess.run([sys.executable,'-c',{inner!r}]);"
+         "sys.exit(0)")  # parent swallows child's failure
+
+
+class MemoryGuardCapTests(unittest.TestCase):
+    def test_over_cap_fails_loud(self) -> None:
+        r = cli(ALLOC.format(n=2 * 1024**3))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("MEMORY_CAP_HIT", r.stdout)
+
+    def test_within_cap_succeeds(self) -> None:
+        r = cli(ALLOC.format(n=256 * 1024**2))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("MEMORY_CAP_HIT", r.stdout)
+        rec = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertFalse(rec["memory_cap_hit"])
+
+    def test_child_over_cap_is_caught_even_if_parent_exits_zero(self) -> None:
+        r = cli(CHILD.format(inner=ALLOC.format(n=2 * 1024**3)))
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("MEMORY_CAP_HIT", r.stdout)
+
+    def test_peak_not_inflated_by_refused_request(self) -> None:
+        r = cli(ALLOC.format(n=2 * 1024**3))
+        rec = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertLessEqual(rec["job_peak_committed_bytes"], rec["job_limit_bytes"])
 
 
 if __name__ == "__main__":
