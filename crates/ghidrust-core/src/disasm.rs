@@ -525,7 +525,7 @@ fn disasm_bounded(
                 out.push(insn);
                 va = next;
                 if terminal {
-                    if let Some((tbl_start, tbl_end)) = embedded_table_after(prog, va, bound_end) {
+                    if let Some((tbl_start, tbl_end)) = embedded_table_after(prog, va, start, bound_end) {
                         if max_target >= tbl_start {
                             // Code is known to continue past the table: skip only the cells.
                             va = tbl_end;
@@ -580,7 +580,12 @@ fn disasm_bounded(
 /// Cells must be image-relative RVAs into executable memory and lie near the
 /// table (a real table's targets are in the same function). Returns the
 /// `[start, end)` range of the leading cell run (at least 2 cells).
-fn embedded_table_after(prog: &Program, va: u64, bound_end: Option<u64>) -> Option<(u64, u64)> {
+fn embedded_table_after(
+    prog: &Program,
+    va: u64,
+    func_start: u64,
+    bound_end: Option<u64>,
+) -> Option<(u64, u64)> {
     let limit = bound_end.unwrap_or(u64::MAX);
     for skip in 0..=3u64 {
         if skip > 0 {
@@ -590,7 +595,24 @@ fn embedded_table_after(prog: &Program, va: u64, bound_end: Option<u64>) -> Opti
             }
         }
         let p = va + skip;
-        let run = crate::pe_functions::near_code_rva_cell_run(prog, p, limit.min(p + 4096));
+        let mut run = crate::pe_functions::near_code_rva_cell_run(prog, p, limit.min(p + 4096));
+        if let Some(end) = bound_end {
+            // A real inline table's targets lie inside the same function. Real
+            // code whose bytes merely read as small RVAs (e.g. a multi-byte nop
+            // plus `mov eax, imm32`) points elsewhere and must stay code.
+            let mut ok = 0u64;
+            while ok + 4 <= run {
+                let Some(b) = prog.read_va(p + ok, 4) else { break };
+                let t = prog
+                    .image_base
+                    .wrapping_add(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64);
+                if t < func_start || t >= end {
+                    break;
+                }
+                ok += 4;
+            }
+            run = ok;
+        }
         if run >= 8 {
             return Some((p, p + run));
         }
@@ -964,6 +986,62 @@ mod tests {
         let r = session.disassemble_range_result(&prog, base, 64).unwrap();
         assert_eq!(r.stop_reason, DisasmStopReason::FunctionEnd, "{r:?}");
         assert_eq!(r.insns.len(), 1);
+    }
+
+    #[test]
+    fn sqlite_fun_140007db0_nop_then_mov_is_code_not_a_table() {
+        // Regression: real bytes of sqlite-release.exe FUN_140007db0 (pdata
+        // [0x140007db0, 0x140007e72)). After `ret` at 0x140007e62 comes a 5-byte
+        // nop (0f 1f 44 00 00) and `mov eax,0x2d; jmp` -- the `je 0x140007e68`
+        // target. Read at offset +1 these bytes look like two small code RVAs
+        // (0x441f, 0x2db8), but they point outside the function, so they must
+        // not be skipped as a jump table.
+        let func: [u8; 194] = [
+            0x53, 0x48, 0x83, 0xec, 0x30, 0x48, 0x89, 0xcb, 0x49, 0x8b, 0x08, 0xe8,
+            0x00, 0x8e, 0x04, 0x00, 0x41, 0x89, 0xc1, 0x25, 0x00, 0xf0, 0x00, 0x00,
+            0x3d, 0x00, 0x80, 0x00, 0x00, 0x0f, 0x84, 0x95, 0x00, 0x00, 0x00, 0x3d,
+            0x00, 0x40, 0x00, 0x00, 0xba, 0x3f, 0x00, 0x00, 0x00, 0xb8, 0x64, 0x00,
+            0x00, 0x00, 0x0f, 0x45, 0xc2, 0x88, 0x44, 0x24, 0x20, 0x4c, 0x8d, 0x44,
+            0x24, 0x20, 0xb9, 0x06, 0x00, 0x00, 0x00, 0x44, 0x89, 0xc8, 0xd3, 0xf8,
+            0x89, 0xc2, 0x83, 0xe2, 0x04, 0x83, 0xfa, 0x01, 0x19, 0xd2, 0x83, 0xe2,
+            0xbb, 0x83, 0xc2, 0x72, 0x41, 0x88, 0x50, 0x01, 0x89, 0xc2, 0x83, 0xe2,
+            0x02, 0x83, 0xfa, 0x01, 0x19, 0xd2, 0x83, 0xe0, 0x01, 0x83, 0xe2, 0xb6,
+            0x83, 0xc2, 0x77, 0x83, 0xf8, 0x01, 0x19, 0xc0, 0x83, 0xe9, 0x03, 0x41,
+            0x88, 0x50, 0x02, 0x49, 0x83, 0xc0, 0x03, 0x83, 0xe0, 0xb5, 0x83, 0xc0,
+            0x78, 0x41, 0x88, 0x00, 0x83, 0xf9, 0xfd, 0x75, 0xb6, 0x49, 0xc7, 0xc1,
+            0xff, 0xff, 0xff, 0xff, 0x48, 0x8d, 0x54, 0x24, 0x20, 0x48, 0x89, 0xd9,
+            0xc6, 0x44, 0x24, 0x2a, 0x00, 0x41, 0xb8, 0xff, 0xff, 0xff, 0xff, 0xe8,
+            0x24, 0x9e, 0x06, 0x00, 0x90, 0x48, 0x83, 0xc4, 0x30, 0x5b, 0xc3, 0x0f,
+            0x1f, 0x44, 0x00, 0x00, 0xb8, 0x2d, 0x00, 0x00, 0x00, 0xe9, 0x73, 0xff,
+            0xff, 0xff,
+        ];
+        let image_base = 0x1_4000_0000u64;
+        let text_va = image_base + 0x1000;
+        let fva = image_base + 0x7db0;
+        let mut bytes = vec![0xccu8; 0x10000];
+        let off = (fva - text_va) as usize;
+        bytes[off..off + func.len()].copy_from_slice(&func);
+        let mut prog = Program::new("sqlite-7db0".into(), "PE32+");
+        prog.image_base = image_base;
+        prog.blocks.push(MemoryBlock {
+            name: ".text".into(),
+            va: text_va,
+            size: bytes.len() as u64,
+            bytes,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        prog.analysis.functions.push(
+            crate::program::FunctionInfo::new(fva, fva + func.len() as u64, "FUN_140007db0")
+                .with_seed_kind(crate::program::FunctionSeedKind::Pdata),
+        );
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, fva, 256).unwrap();
+        assert!(r.decode_error_va.is_none(), "{r:?}");
+        assert_eq!(r.stop_reason, DisasmStopReason::FunctionEnd, "{r:?}");
+        assert!(r.insns.iter().any(|i| i.address == fva + 0xb8), "mov eax,0x2d decoded");
+        assert_eq!(r.insns.len(), 55, "{r:?}");
     }
 
     #[test]
