@@ -12,3 +12,8 @@ done
 for f in "$F"/z_*.exe; do
   nm -n "$f" | awk '($2=="T"||$2=="t") && $3!=".text" && $3 !~ /^\.l_/ {print $1}' | sort -u > "${f%.exe}.truth"
 done
+# Record the exact toolchain and flags next to the binaries.
+{ gcc --version | head -1
+  echo "flags (pdata):   -\$O -w -I<zlib>   O in O0 O1 O2 O3 Os"
+  echo "flags (nopdata): -\$O -w -I<zlib> -fno-asynchronous-unwind-tables -fno-unwind-tables"
+  echo "sources: $SRC"; } > "$F/BUILD_FLAGS.txt"

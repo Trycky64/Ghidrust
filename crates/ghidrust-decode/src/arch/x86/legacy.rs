@@ -899,6 +899,33 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
                 .wrapping_add(rel as u64);
             ("jmp".into(), format!("{target:#x}"))
         }
+        // PUSH imm8 / imm32 (sign-extended to 64 bits).
+        0x6A => {
+            let imm = cur.take_imm(1)? as i8 as i64;
+            ("push".into(), format!("{:#x}", imm as u64))
+        }
+        0x68 => {
+            let imm = cur.take_imm(4)? as i32 as i64;
+            ("push".into(), format!("{:#x}", imm as u64))
+        }
+        // LOOPNE/LOOPE/LOOP/JRCXZ rel8.
+        0xE0..=0xE3 => {
+            let rel = cur.take_imm(1)? as i8 as i64;
+            let target = address
+                .wrapping_add(cur.pos as u64)
+                .wrapping_add(rel as u64);
+            let mnemonic = ["loopne", "loope", "loop", "jrcxz"][(op - 0xE0) as usize];
+            (mnemonic.into(), format!("{target:#x}"))
+        }
+        // POP r/m64 (8F /0).
+        0x8F => {
+            let modrm = cur.get()?;
+            if (modrm >> 3) & 7 != 0 {
+                return Err(Error::Decode(format!("unhandled 8F /{}", (modrm >> 3) & 7)));
+            }
+            let (_r, rm) = decode_modrm_mem(&mut cur, modrm, pfx, false)?;
+            ("pop".into(), rm)
+        }
         // JMP rel8
         0xEB => {
             let rel = cur.take_imm(1)? as i8 as i64;
@@ -1256,6 +1283,78 @@ pub fn decode_one(bytes: &[u8], address: u64) -> Result<Instruction> {
                     let (reg, rm) = decode_modrm_sized(&mut cur, modrm, pfx, false, gp_width(pfx))?;
                     let mnemonic = if pfx.rep { "lzcnt" } else { "bsr" };
                     (mnemonic.into(), format!("{}, {rm}", gp_name(reg, pfx)))
+                }
+                // SHLD r/m, r, imm8.
+                0xA4 => {
+                    let modrm = cur.get()?;
+                    let (reg, rm) = decode_modrm_sized(&mut cur, modrm, pfx, false, gp_width(pfx))?;
+                    let imm = cur.take_imm(1)?;
+                    (
+                        "shld".into(),
+                        format!("{rm}, {}, {imm:#x}", gp_name(reg, pfx)),
+                    )
+                }
+                // SHRD r/m, r, CL.
+                0xAD => {
+                    let modrm = cur.get()?;
+                    let (reg, rm) = decode_modrm_sized(&mut cur, modrm, pfx, false, gp_width(pfx))?;
+                    ("shrd".into(), format!("{rm}, {}, cl", gp_name(reg, pfx)))
+                }
+                // 0F AE group 15: fences (register forms) and FXSAVE/LDMXCSR/XSAVE/CLFLUSH (memory forms).
+                0xAE if !pfx.rep && !pfx.repne && !pfx.op_size => {
+                    let modrm = cur.get()?;
+                    let group = (modrm >> 3) & 7;
+                    if modrm >> 6 == 3 {
+                        let mnemonic = match group {
+                            5 => "lfence",
+                            6 => "mfence",
+                            7 => "sfence",
+                            _ => return Err(Error::Decode(format!("unhandled 0F AE /{group} reg"))),
+                        };
+                        (mnemonic.into(), String::new())
+                    } else {
+                        let mnemonic = match group {
+                            0 => "fxsave",
+                            1 => "fxrstor",
+                            2 => "ldmxcsr",
+                            3 => "stmxcsr",
+                            4 => "xsave",
+                            5 => "xrstor",
+                            6 => "xsaveopt",
+                            _ => "clflush",
+                        };
+                        let (_r, rm) = decode_modrm_mem(&mut cur, modrm, pfx, false)?;
+                        (mnemonic.into(), rm)
+                    }
+                }
+                // 0F 01: system register forms commonly present in CPU-feature probes.
+                0x01 if !pfx.rep && !pfx.repne && !pfx.op_size => {
+                    let modrm = cur.get()?;
+                    let mnemonic = match modrm {
+                        0xD0 => "xgetbv",
+                        0xD1 => "xsetbv",
+                        0xD5 => "xend",
+                        0xD6 => "xtest",
+                        0xF8 => "swapgs",
+                        0xF9 => "rdtscp",
+                        _ if modrm >> 6 != 3 => match (modrm >> 3) & 7 {
+                            0 => "sgdt",
+                            1 => "sidt",
+                            2 => "lgdt",
+                            3 => "lidt",
+                            4 => "smsw",
+                            6 => "lmsw",
+                            7 => "invlpg",
+                            g => return Err(Error::Decode(format!("unhandled 0F 01 /{g}"))),
+                        },
+                        _ => return Err(Error::Decode(format!("unhandled 0F 01 {modrm:02x}"))),
+                    };
+                    if modrm >> 6 == 3 {
+                        (mnemonic.into(), String::new())
+                    } else {
+                        let (_r, rm) = decode_modrm_mem(&mut cur, modrm, pfx, false)?;
+                        (mnemonic.into(), rm)
+                    }
                 }
                 // SHLD r/m, r, CL.
                 0xA5 => {
@@ -2057,6 +2156,35 @@ mod tests {
         let movd_reverse = decode_one(&[0x66, 0x0f, 0x7e, 0xc1], 0x1000).unwrap();
         assert_eq!(movd_reverse.mnemonic, "movd");
         assert_eq!(movd_reverse.operands, "ecx, xmm0");
+    }
+
+    #[test]
+    fn decode_push_imm_loop_and_pop_rm() {
+        let i = decode_one(&[0x6a, 0x08], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.operands.as_str(), i.length), ("push", "0x8", 2));
+        let i = decode_one(&[0x68, 0x00, 0x10, 0x00, 0x00], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.operands.as_str(), i.length), ("push", "0x1000", 5));
+        let i = decode_one(&[0xe3, 0x05], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.operands.as_str(), i.length), ("jrcxz", "0x1007", 2));
+        let i = decode_one(&[0x8f, 0x00], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.length), ("pop", 2));
+    }
+
+    #[test]
+    fn decode_double_shifts_fences_and_xgetbv() {
+        // Byte patterns taken from objdump output of an open-source ripgrep build.
+        let i = decode_one(&[0x4d, 0x0f, 0xa4, 0xd1, 0x3a], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.operands.as_str(), i.length), ("shld", "r9, r10, 0x3a", 5));
+        let i = decode_one(&[0x4d, 0x0f, 0xad, 0xc8], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.operands.as_str(), i.length), ("shrd", "r8, r9, cl", 4));
+        let i = decode_one(&[0x0f, 0xae, 0xf8], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.length), ("sfence", 3));
+        assert_eq!(decode_one(&[0x0f, 0xae, 0xe8], 0x1000).unwrap().mnemonic, "lfence");
+        assert_eq!(decode_one(&[0x0f, 0xae, 0xf0], 0x1000).unwrap().mnemonic, "mfence");
+        let i = decode_one(&[0x0f, 0xae, 0x10], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.length), ("ldmxcsr", 3));
+        let i = decode_one(&[0x0f, 0x01, 0xd0], 0x1000).unwrap();
+        assert_eq!((i.mnemonic.as_str(), i.length), ("xgetbv", 3));
     }
 
     #[test]
