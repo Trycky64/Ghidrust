@@ -1379,9 +1379,21 @@ fn string_case(
                         } else {
                             (rc, rs, rd)
                         };
-                        assert_eq!(m.gpr[1], e_rcx, "rcx {ctx}");
-                        assert_eq!(m.gpr[6], e_rsi, "rsi {ctx}");
-                        assert_eq!(m.gpr[7], e_rdi, "rdi {ctx}");
+                        // The model keeps the registers unchanged when no iteration runs. On a host
+                        // whose probe shows zero-extension, only the low halves are comparable with
+                        // the model; the native run is still compared exactly below.
+                        let zero_count_rep = addr32 && rep && count == 0;
+                        for (what, model, exp, cleared) in [
+                            ("rcx", m.gpr[1], e_rcx, upper.0),
+                            ("rsi", m.gpr[6], e_rsi, upper.1),
+                            ("rdi", m.gpr[7], e_rdi, upper.2),
+                        ] {
+                            if zero_count_rep && cleared {
+                                assert_eq!(model & 0xffff_ffff, exp, "{what} low half {ctx}");
+                            } else {
+                                assert_eq!(model, exp, "{what} {ctx}");
+                            }
+                        }
                         assert_eq!((rc, rs, rd), (e_rcx, e_rsi, e_rdi), "native {ctx}");
                         assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
                         for i in 0..192u64 {
