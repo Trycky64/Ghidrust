@@ -44,6 +44,9 @@
 //! compound condition. The scan is deliberately conservative — anything
 //! ambiguous is left alone so we never fabricate a wrong condition.
 
+mod verify;
+pub use verify::{region_entry, verify_control_flow};
+
 use ghidrust_ir::{AddrSpace, OpCode};
 use ghidrust_ssa::{Cfg, SsaBlock, SsaFunction, ENTRY_BLOCK};
 use serde::{Deserialize, Serialize};
@@ -377,6 +380,10 @@ pub enum FallbackReason {
     CostBudget,
     /// Region nesting exceeded `MAX_STRUCTURE_DEPTH`.
     DepthCap,
+    /// The structured region tree failed [`verify_control_flow`] (a transfer
+    /// did not reach the CFG successor it stands for), so the lossless
+    /// listing is emitted instead of a structurally wrong program.
+    SemanticMismatch,
 }
 
 /// Measurements describing why a function fell back and what shape it has.
@@ -623,7 +630,7 @@ pub fn structure_function_with_budget(
             raw = Region::Seq(regions);
         }
     }
-    let (raw, unstructured_fallback) = if ctx.exceeded_budget {
+    let (raw, mut unstructured_fallback) = if ctx.exceeded_budget {
         (unstructured_cfg(cfg), true)
     } else {
         (raw, false)
@@ -631,7 +638,14 @@ pub fn structure_function_with_budget(
     let flattened = flatten_short_circuit(raw, ssa);
     // R3: `if (cond) goto return_block` → `if (cond) return` when the
     // target leaf is a Return region (early-exit polish).
-    let polished = promote_early_returns(flattened, ssa);
+    let mut polished = promote_early_returns(flattened, ssa);
+    // Never emit a structured tree whose control transfers disagree with the
+    // CFG: fall back to the lossless listing instead.
+    if !unstructured_fallback && !verify_control_flow(&polished, ssa).is_empty() {
+        polished = unstructured_cfg(cfg);
+        unstructured_fallback = true;
+        ctx.exceeded_reason = Some(FallbackReason::SemanticMismatch);
+    }
     let construction_cost = ctx.construction_cost;
     let fallback = if unstructured_fallback {
         Some(fallback_info(
@@ -1307,6 +1321,21 @@ impl<'a> StructCtx<'a> {
         // body (ties: lowest block id, i.e. the layout-order successor), so
         // the most common leave edge becomes `break;` and the rest `goto`.
         let body = self.loop_body_union(l.header);
+        // A loop whose test block (header for `while`, latch for `do`) leaves
+        // the loop must exit through that edge: the structured loop falls out
+        // through its test, so the canonical exit has to be that target.
+        for test in [l.header, l.latch] {
+            let tb = &self.cfg.blocks[test as usize];
+            let outside: Vec<u32> = tb
+                .successors
+                .iter()
+                .copied()
+                .filter(|s| !body.contains(s) && (*s as usize) < self.cfg.blocks.len())
+                .collect();
+            if tb.successors.len() == 2 && outside.len() == 1 {
+                return Some(outside[0]);
+            }
+        }
         let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
         for &b in &body {
             for &s in &self.cfg.blocks[b as usize].successors {
@@ -2814,5 +2843,43 @@ mod tests {
         let pdom = [1, 0, 2];
         let rpo_of = [5, 6, 1];
         assert_eq!(intersect_pdom(&pdom, &rpo_of, 0, 2), u32::MAX);
+    }
+
+    #[test]
+    fn verifier_rejects_swapped_if_arms_and_wrong_fallthrough() {
+        let mk = |id: u32, succ: &[u32]| SsaBlock {
+            id,
+            successors: succ.to_vec(),
+            ..SsaBlock::default()
+        };
+        let ssa = SsaFunction {
+            entry: 0,
+            blocks: vec![mk(0, &[1, 2]), mk(1, &[]), mk(2, &[])],
+            versions: Default::default(),
+        };
+        let good = Region::Seq(vec![
+            Region::IfThen {
+                header: 0,
+                then_branch: Box::new(Region::Return(1)),
+            },
+            Region::Return(2),
+        ]);
+        assert!(verify_control_flow(&good, &ssa).is_empty());
+        let swapped = Region::Seq(vec![
+            Region::IfThen {
+                header: 0,
+                then_branch: Box::new(Region::Return(2)),
+            },
+            Region::Return(1),
+        ]);
+        assert!(!verify_control_flow(&swapped, &ssa).is_empty());
+        // A block that must flow to block 2 but is followed by block 1.
+        let ssa2 = SsaFunction {
+            entry: 0,
+            blocks: vec![mk(0, &[2]), mk(1, &[]), mk(2, &[])],
+            versions: Default::default(),
+        };
+        let bad = Region::Seq(vec![Region::Block(0), Region::Return(1), Region::Return(2)]);
+        assert!(!verify_control_flow(&bad, &ssa2).is_empty());
     }
 }
