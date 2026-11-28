@@ -839,11 +839,21 @@ fn eval_cli_mcp_surface_catalog() {
         &["artifact", "get", "none", "-json"],
         &["error", "not", "usage", "{", "[", "artifact"],
     ));
-    rows.push(expect_cli_ok(
-        "cli:process_list",
-        &["process", "list", "-json"],
-        &["["],
-    ));
+    // The live process bridge is Windows-only: strict on Windows, and on other
+    // hosts the command must fail honestly with the platform error.
+    if cfg!(windows) {
+        rows.push(expect_cli_ok(
+            "cli:process_list",
+            &["process", "list", "-json"],
+            &["["],
+        ));
+    } else {
+        rows.push(expect_cli_honest(
+            "cli:process_list",
+            &["process", "list", "-json"],
+            &["Windows-only"],
+        ));
+    }
     rows.push(expect_cli_json(
         "cli:net_ifaces",
         &["net", "ifaces", "-json"],
@@ -1186,10 +1196,7 @@ fn eval_cli_mcp_surface_catalog() {
             "net_capture_status",
             json!({ "session_id": "eval-missing-session" }),
         ),
-        (
-            "net_flows",
-            json!({ "session_id": "eval-missing-session" }),
-        ),
+        ("net_flows", json!({ "session_id": "eval-missing-session" })),
         ("net_detect", json!({ "pcap": "missing.pcap" })),
         ("net_rules_load", json!({ "path": "missing.rules" })),
         ("net_rules_check", json!({ "path": "missing.rules" })),
@@ -1315,8 +1322,13 @@ fn eval_cli_mcp_surface_catalog() {
 
     write_reports(&rows);
     let fail = rows.iter().filter(|r| r.status == "FAIL").count();
+    let failed_names: Vec<&str> = rows
+        .iter()
+        .filter(|r| r.status == "FAIL")
+        .map(|r| r.name.as_str())
+        .collect();
     assert_eq!(
         fail, 0,
-        "CLI/MCP surface eval has {fail} FAIL rows; see dev/EVAL_CLI_MCP_SURFACE_REPORT.md"
+        "CLI/MCP surface eval has {fail} FAIL rows ({failed_names:?}); see dev/EVAL_CLI_MCP_SURFACE_REPORT.md"
     );
 }
