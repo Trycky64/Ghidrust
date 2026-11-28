@@ -75,3 +75,20 @@ The IR has no AH register. AH/CH/DH/BH are expanded to pseudo registers (`X86Reg
 | BSF, BSR r16/32/64, reg and [rsi] | `bsf_bsr_match_native` | rax including the zero-source case (destination unchanged, full 64 bits, as observed on the Zen 3 host), ZF |
 
 Remaining limitations: FS/GS override on string instructions is rejected by the decoder (not implemented: requires decoder segment-prefix plumbing for string operands and a native-comparable FS base); 66h PUSHF/POPF are decoded but not lifted (rare in real code, needs a 16-bit stack slot model); IF/TF/AC and other system flags are not modeled; the FS base was not validated natively; the native tests run only on Windows x86-64 hosts with LAHF/SAHF support.
+
+## Decoder coverage found by partial-result triage (fix/boundaries-coverage)
+
+Source: batch-decompile of `sqlite-release.exe` (SQLite 3.54 amalgamation, MSVC release, open source) and the open-source ripgrep `rg.exe` (codex 0.172.0 bundle), campaign `Ghidrust-val-final-20261128-152418` as "before", the same binaries re-run with this branch as "after" (4 workers, `memory_guard.py` 4 GiB, no cap hit; peak committed 58 MB sqlite, 149 MB rg). The `partial_reason` field gives the root cause. "New" = function not in the stabilization-integrated baseline (171 sqlite, 157 rg).
+
+Partial results before (sqlite 178, rg 230), by root cause:
+
+| Root cause | sqlite | rg | Where | Fixed here |
+|---|---|---|---|---|
+| Boundary: non-.pdata function walked linearly past its end. 171 sqlite and 1 rg were import thunks decoded until the end of `.text` (`oob: no bytes`); rg call-target functions ran into the next function or data | 171 | 1 + part of the decode stops and budget stops below | `ghidrust-core/src/disasm.rs` `disassemble_range_result` | Yes: import thunks bounded by their exact end, call-target functions stop at the next discovered entry or int3 padding |
+| Decode stop, real opcode unhandled: SHLD imm (0F A4), SHRD CL (0F AD), 0F AE (fences, FXSAVE, LDMXCSR, XSAVE, CLFLUSH), 0F 01 (XGETBV etc.), PUSH imm (6A/68), JRCXZ/LOOP (E0-E3), POP r/m (8F /0) | 2 | 18 for 0F 01 (11), 0F AE (5), 0F A4 (1), 0F AD (1), plus PUSH/JRCXZ/POP stops (not separately counted) | `ghidrust-decode/src/arch/x86/legacy.rs` | Yes, with byte-level tests |
+| Decode stop, bytes are not code (`(bad)` in objdump, invalid-in-64-bit opcodes 27 60 d5 ce 9a, VEX in data) after a function that did not end | 0 | 50 remaining | discovery/boundary of functions in a non-.pdata region of rg (0x1402xxxxx) | No, not decoder bugs |
+| Instruction limit (4096) | 5 | 109 before, 19 after boundary fix | batch budget | Not touched (other agent) |
+
+After this branch: sqlite 2580 ok / 35 fallback / 5 partial (all 5 budget, all common functions); rg 3580 ok / 125 fallback / 69 partial (19 budget, 46 decode in common functions, 4 decode in new functions). Transitions measured against the same function list (addresses identical, 2620 and 3774): sqlite 173 partial to ok (171 thunks, 2 SHLD); rg 160 partial to ok in the boundary-only build, then 1 more partial function became an unstructured fallback after the opcode additions (partial 70 to 69, fallback 124 to 125). Partial for new vs common after: sqlite 0 new, 5 common; rg 4 new, 65 common.
+
+New decoder tests: `decode_double_shifts_fences_and_xgetbv`, `decode_push_imm_loop_and_pop_rm` (116 passed, 0 failed in `ghidrust-decode`). These forms are decoded only; none is lifted (they lift as unimplemented) and none is semantically validated.

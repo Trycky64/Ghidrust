@@ -100,6 +100,41 @@ impl DisasmSession {
                 Some(function.entry),
             );
         }
+        // An IAT thunk is exactly one `jmp [rip+d]`; its end is exact, and a linear
+        // walk would otherwise run through the whole thunk table to the section end.
+        if let Some(function) = prog.function_containing(start).filter(|f| {
+            f.seed_kind == Some(crate::program::FunctionSeedKind::ImportThunk) && f.end > f.entry
+        }) {
+            return disasm_bounded(
+                prog,
+                &mut self.engine,
+                start,
+                max_insns,
+                false,
+                Some(function.end),
+                Some(function.entry),
+            );
+        }
+        // Other non-.pdata functions have inferred ends that may be too short, so
+        // they are not clamped to `end`; they still stop at the next discovered
+        // function entry or int3 padding instead of decoding into adjacent data.
+        if prog.function_containing(start).is_some_and(|f| {
+            f.entry == start
+                && matches!(
+                    f.seed_kind,
+                    Some(crate::program::FunctionSeedKind::CallTarget)
+                )
+        }) {
+            return disasm_bounded(
+                prog,
+                &mut self.engine,
+                start,
+                max_insns,
+                false,
+                None,
+                Some(start),
+            );
+        }
         disasm_linear(prog, &mut self.engine, start, max_insns, false)
     }
 }

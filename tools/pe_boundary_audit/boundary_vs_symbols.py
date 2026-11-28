@@ -1,6 +1,8 @@
 import subprocess, json, sys, glob, os
 nm='C:/Tools/mingw64/bin/nm.exe'
-G='./ghidrust_6ee02d1.exe'
+# usage: boundary_vs_symbols.py <ghidrust.exe> <fixture-dir>   (fixtures from build_fixtures.sh)
+G=sys.argv[1] if len(sys.argv)>1 else './ghidrust.exe'
+FX=sys.argv[2] if len(sys.argv)>2 else 'fx'
 def truth(exe):
     out=subprocess.run([nm,'-n',exe],capture_output=True,text=True).stdout
     s={}
@@ -10,7 +12,7 @@ def truth(exe):
             s.setdefault(int(p[0],16),p[2])
     return s
 rows=[]
-for exe in sorted(glob.glob('fx/z_*.exe')):
+for exe in sorted(glob.glob(FX+'/z_*.exe')):
     t=truth(exe)
     r=subprocess.run([G,'analyze',exe,'--analyzer','Function Start Search','--json'],capture_output=True,text=True)
     j=json.loads(r.stdout)

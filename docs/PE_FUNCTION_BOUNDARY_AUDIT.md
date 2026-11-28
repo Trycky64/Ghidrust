@@ -43,3 +43,36 @@ python311.dll (PSF, taken from an Android Studio LLDB install): 12324 .pdata rec
 - Categories (Rust, unique targets): 835 are tail `jmp`s from one function into the middle of another .pdata record that is a chained fragment (hot/cold split of the same logical function); 2 land at an instruction boundary right after a `ret`/`jmp`/`int3`, both are `lea rdx, str; call noreturn; int3` cold blocks inside a chained fragment (0x1800ce77e, 0x1800e4fd8). Independent scan: 893 into chained owners, 37 into non-chained owners (jmp to a shared tail or label), 2 cold blocks; 0 calls.
 - Decision: none is a real function entry. They are interior jumps of split functions, so rejecting them is correct and no function was added or removed.
 - Also measured: 1 pair of functions 1 byte apart remains in python311.dll (0x18022a4cf `ret` and 0x18022a4d0), both .pdata records (an epilogue fragment); left as is.
+
+## 4. Branch fix/boundaries-coverage: re-measurement
+
+### 4.1 Newly detected functions, documented sample
+
+"499" is not reproducible. Comparing the final campaign output (`Ghidrust-val-final-20261128-152418`: sqlite 2620 functions, rg 3774) with the stabilization-integrated baseline (sqlite 2449, rg 3617), the new addresses are 171 (sqlite) and 157 (rg), 328 in total, with no function lost on either. Script: `tools/pe_boundary_audit/sample_new_functions.py` (pefile + `objdump -d` + `nm`, independent of the analyzer). Run with `--n 40 --seed 7` (seeded sample of 40 per binary) and `--n 0` (all).
+
+| Binary | Scope | Legit thunk | Legit function (symbol, or refs + entry after ret/jmp/int3/padding) | Duplicate/overlap | False positive | Discovery error |
+|---|---|---|---|---|---|---|
+| sqlite-release | sample 40 of 171 | 40 | 0 | 0 | 0 | 0 |
+| sqlite-release | all 171 | 170 | 1 (`nm` symbol) | 0 | 0 | 0 |
+| rg | sample 40 of 157 | 8 | 32 | 0 | 0 | 0 |
+| rg | all 157 | 25 | 130 | 0 | 0 | 2 (see below) |
+
+The 2 rg "discovery errors" are linear-disassembly desyncs in `objdump`, not analyzer errors: 0x1402c7f9f is `ff 25` (IAT thunk) reached 1 byte into an objdump-decoded `add bh,bh`, with 32 direct calls to it; 0x1402d2738 has 1 direct call and was hand-decoded in section 2. Counting them as valid, the totals equal section 2 (196 thunks, 1 symbol, 131 call targets). "Legitimate" for call targets means consistent with a function entry; there are no symbols for rg.
+
+### 4.2 Boundary vs `nm` on reproducible mingw fixtures
+
+Generator: `tools/pe_boundary_audit/build_fixtures.sh <zlib-src> <out-dir>` (writes `BUILD_FLAGS.txt`), measurement: `tools/pe_boundary_audit/boundary_vs_symbols.py <ghidrust.exe> <fixture-dir>`. Sources: zlib (open source) 15 files + `examples/zpipe.c`. Compiler: gcc (MinGW-W64 x86_64-ucrt-posix-seh, Brecht Sanders r7) 15.2.0. Flags: `-O{0,1,2,3,s} -w -I<zlib>` (with .pdata) and the same plus `-fno-asynchronous-unwind-tables -fno-unwind-tables` (no user .pdata). Binaries are not committed. Analyzer: Function Start Search, this branch's `ghidrust.exe`. Truth = distinct `nm` T/t addresses minus `.text` and `.l_*`.
+
+| Build | truth | missing / extra, with .pdata | missing / extra, no user .pdata |
+|---|---|---|---|
+| -O0 | 289 | 0 / 0 | 0 / 0 |
+| -O1 | 272 | 0 / 0 | 19 / 9 |
+| -O2 | 266 | 0 / 0 | 57 / 21 |
+| -O3 | 257 | 0 / 0 | 67 / 28 |
+| -Os | 272 | 0 / 0 | 40 / 17 |
+
+These match section 1's "after" columns exactly; with .pdata the P5 claim (0 missing, 0 extra) holds on all five builds. All extras without .pdata are `prologue` seeds. Not fixed: uncalled functions without a recognized prologue (missing) and mid-function prologue seeds (extra).
+
+### 4.3 Disassembly range for non-.pdata functions
+
+Found while triaging partial results (see `X86_64_INSTRUCTION_COVERAGE.md`): `DisasmSession::disassemble_range_result` walked every non-.pdata function linearly, so each of the 171 sqlite import thunks was decoded to the end of `.text` (up to 3526 instructions) and reported partial. Import thunks are now bounded by their end; call-target functions stop at the next discovered entry or int3 padding. Result: sqlite partial 178 to 5, rg partial 230 to 69, no address added or removed.
