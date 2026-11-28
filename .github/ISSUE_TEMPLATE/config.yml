@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas (Discussions)
+    url: https://github.com/Trycky64/Ghidrust/discussions
+    about: Ask questions and discuss ideas before opening an issue.
+  - name: Security vulnerability
+    url: https://github.com/Trycky64/Ghidrust/security/policy
+    about: Report vulnerabilities privately following the security policy. Do not open a public issue.
