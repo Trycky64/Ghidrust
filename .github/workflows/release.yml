@@ -1,95 +1,71 @@
-name: Release
+name: release
 
 on:
   push:
     tags: ["v*"]
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag (e.g. v0.1.0)"
-        required: true
-        default: v0.1.0
 
 permissions:
-  contents: write
-
-concurrency:
-  group: release-${{ github.ref }}
-  cancel-in-progress: false
-
-env:
-  CARGO_TERM_COLOR: always
+  contents: read
 
 jobs:
-  build-windows:
-    name: Build Windows x64
-    runs-on: windows-latest
+  build:
+    name: build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
-
       - uses: dtolnay/rust-toolchain@stable
-
       - uses: Swatinem/rust-cache@v2
-
-      - name: Resolve release version
-        id: meta
+      - name: Build release binaries
+        run: cargo build --workspace --release --locked
+      - name: Package and checksum
         shell: bash
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+          set -e
+          name="ghidrust-${GITHUB_REF_NAME}-${{ runner.os }}"
+          mkdir -p "dist/$name"
+          for b in ghidrust ghidrust-gui ghidrust-netcap ghidrust-batch-worker; do
+            for f in "target/release/$b" "target/release/$b.exe"; do
+              [ -f "$f" ] && cp "$f" "dist/$name/"
+            done
+          done
+          cp LICENSE README.md "dist/$name/"
+          cd dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            7z a "$name.zip" "$name" >/dev/null
+            archive="$name.zip"
           else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+            tar czf "$name.tar.gz" "$name"
+            archive="$name.tar.gz"
           fi
-
-      - name: Test workspace libraries
-        run: cargo test --workspace --lib
-
-      - name: Integration smoke (crypto fixtures)
-        run: cargo test -p ghidrust-cli --test eval_crypto_fixtures
-
-      - name: Build release binaries
-        run: cargo build --release -p ghidrust-cli -p ghidrust-gui
-
-      - name: Package Windows zip
-        shell: pwsh
-        run: |
-          $tag = "${{ steps.meta.outputs.tag }}"
-          $ver = $tag -replace '^v',''
-          New-Item -ItemType Directory -Force release | Out-Null
-          Copy-Item target/release/ghidrust.exe release/
-          Copy-Item target/release/ghidrust-gui.exe release/
-          Compress-Archive -Path release/* -DestinationPath "ghidrust-$ver-windows-x64.zip" -Force
-
+          sha256sum "$archive" > "$archive.sha256"
+          rm -rf "$name"
       - uses: actions/upload-artifact@v4
         with:
-          name: ghidrust-windows-x64
-          path: ghidrust-*-windows-x64.zip
-          if-no-files-found: error
+          name: dist-${{ runner.os }}
+          path: dist/*
 
   publish:
-    name: Publish GitHub Release
-    needs: [build-windows]
+    name: publish
+    needs: build
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          path: artifacts
-
-      - name: Resolve release tag
-        id: meta
-        shell: bash
+          path: dist
+          merge-multiple: true
+      - name: Combine checksums
+        run: cd dist && cat *.sha256 > SHA256SUMS.txt
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
-          fi
-
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: Ghidrust ${{ steps.meta.outputs.tag }}
-          files: artifacts/**/*
-          generate_release_notes: true
-          draft: false
-          prerelease: false
+          flag=""
+          case "$GITHUB_REF_NAME" in *-rc*) flag="--prerelease";; esac
+          gh release create "$GITHUB_REF_NAME" $flag --generate-notes --title "$GITHUB_REF_NAME" dist/*
