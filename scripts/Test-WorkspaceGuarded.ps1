@@ -7,7 +7,7 @@ Invoke-Guarded.ps1). Fails (exit 1) if any crate fails or hits the cap.
 param([string]$Root = (Split-Path $PSScriptRoot -Parent), [string]$LogDir = "$env:TEMP\ghidrust-ws-tests", [int]$Timeout = 900)
 New-Item -ItemType Directory -Force $LogDir | Out-Null
 function Invoke-Build([string]$pkg) {
-  $b = New-Object System.Threading.Mutex($false, 'Global\RustStudioGhidrustBuild')
+  $b = New-Object System.Threading.Mutex($false, 'Global\GhidrustBuild')
   try { [void]$b.WaitOne() } catch [System.Threading.AbandonedMutexException] {}
   try { Push-Location $Root; cargo test -j 4 -p $pkg --no-run; $rc = $LASTEXITCODE; Pop-Location } finally { $b.ReleaseMutex() }
   return $rc

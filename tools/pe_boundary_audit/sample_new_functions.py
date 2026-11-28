@@ -22,8 +22,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument('--pe', required=True); ap.add_argument('--campaign', required=True)
 ap.add_argument('--baseline', required=True); ap.add_argument('--n', type=int, default=40)
 ap.add_argument('--seed', type=int, default=7)
-ap.add_argument('--objdump', default='C:/Tools/mingw64/bin/objdump.exe')
-ap.add_argument('--nm', default='C:/Tools/mingw64/bin/nm.exe'); ap.add_argument('--out')
+ap.add_argument('--objdump', default='objdump')
+ap.add_argument('--nm', default='nm'); ap.add_argument('--out')
 a = ap.parse_args()
 
 def addrs(p):

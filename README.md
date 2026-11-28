@@ -28,23 +28,17 @@ Run `ghidrust --help` for the full usage text. Subcommands print their own usage
 
 ## Validation on open-source binaries
 
-Ghidrust is validated against three open-source benchmark binaries built or downloaded from public releases (no proprietary software is used):
+Ghidrust is validated against three open-source benchmark binaries (no proprietary software is used):
 
-- **sqlite-debug**: SQLite 3.54.1 shell, MinGW `gcc -O0`
-- **sqlite-release**: SQLite 3.54.1 shell, optimized build (`gcc -O2` in the validation document; the coverage document describes its release binary as an MSVC build, so the toolchain differs between documents)
-- **ripgrep**: ripgrep 15.2.0 `rg.exe`
+- **sqlite-debug**: SQLite 3.54.1 shell, built with MinGW-w64 GCC 15.2.0 at `-O0` (the compiler identification string is embedded in the binary).
+- **sqlite-release**: SQLite 3.54.1 shell, built with the same MinGW-w64 GCC 15.2.0 toolchain at `-O2`. An earlier document called this binary an MSVC build; that was wrong.
+- **ripgrep**: ripgrep 15.2.0 `rg.exe`, the official Windows build (Rust, MSVC target).
 
-Measured results, copied from the documents under `docs/` (each states its own build and date):
-
-| Binary | Functions | Result of `batch-decompile` | Source |
-|--------|----------:|-----------------------------|--------|
-| sqlite-debug (O0) | 3,944 `.pdata` entries | 3,916 structured, 28 unstructured fallback, 0 partial, 0 failed (earlier measurement) | [docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md](docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md) |
-| sqlite-release | 2,620 | 2,580 ok, 35 fallback, 5 partial (instruction budget) | [docs/X86_64_INSTRUCTION_COVERAGE.md](docs/X86_64_INSTRUCTION_COVERAGE.md) |
-| ripgrep | 3,774 | 3,580 ok, 125 fallback, 69 partial | same |
+**Numbers from before the structuring audit are superseded.** An earlier version of this project reported zero structuring problems and high coverage. A semantic audit later showed that the earlier structurer produced wrong control flow on 95 of 190 audited test functions. The audit fix verifies each region tree against the control-flow graph and falls back to an unstructured goto form on any mismatch, which leaves 41 of 190 audited functions as fallbacks. Correctness was chosen over coverage, so fallback counts are higher than before. The per-status results of the v0.2.0-rc.1 `batch-decompile` campaigns are listed in the [CHANGELOG](CHANGELOG.md); older tables under `docs/` predate the audit and are marked as such.
 
 Function discovery on those binaries: 328 functions beyond `.pdata` (SQLite 171, ripgrep 157) were checked mechanically against `objdump`, `pefile` and `nm`, with no false positive found; see [docs/PE_FUNCTION_BOUNDARY_AUDIT.md](docs/PE_FUNCTION_BOUNDARY_AUDIT.md). Boundary accuracy on mingw builds of zlib: 0 missing and 0 extra functions when `.pdata` is present; without `.pdata` it misses and over-reports some functions (tables in the audit).
 
-Instruction semantics: lifted x86-64 instructions are compared against native execution on the host CPU where the host supports them. Examples from [docs/X86_EXTENSIONS_COVERAGE.md](docs/X86_EXTENSIONS_COVERAGE.md): 821 SSE..AVX2 and BMI cases, 462 x87 cases (3,672 comparisons), 220 AES, CLMUL, SHA and BMI cases (2,272 comparisons), with 0 mismatches. Across 15,937 corpus rows, all decode; 7,725 lift without an unimplemented operation. Details and per-family status are in [docs/X86_64_INSTRUCTION_COVERAGE.md](docs/X86_64_INSTRUCTION_COVERAGE.md) and [docs/X86_EXTENSIONS_COVERAGE.md](docs/X86_EXTENSIONS_COVERAGE.md).
+Instruction semantics: lifted x86-64 instructions are compared against native execution on the host CPU where the host supports them. Examples from [docs/X86_EXTENSIONS_COVERAGE.md](docs/X86_EXTENSIONS_COVERAGE.md): 821 SSE..AVX2 and BMI cases, 462 x87 cases (3,672 comparisons), 220 AES, CLMUL, SHA and BMI cases (2,272 comparisons), with 0 mismatches. Across 15,937 corpus rows, all decode; 7,725 lift without an unimplemented operation. Details and per-family status (instruction coverage only; its batch tables are superseded) are in [docs/X86_64_INSTRUCTION_COVERAGE.md](docs/X86_64_INSTRUCTION_COVERAGE.md) and [docs/X86_EXTENSIONS_COVERAGE.md](docs/X86_EXTENSIONS_COVERAGE.md).
 
 ## Limitations
 
@@ -120,7 +114,7 @@ python tools\memory_guard.py --memory-gib 4 --headroom-mib 256 --timeout 600 -- 
   --workers 8 --output out --format jsonl --resume
 ```
 
-- Options: `--address HEX` (restrict to given functions), `--workers N`, `--memory-budget-gb`, `--output DIR`, `--checkpoint FILE`, `--format jsonl|c`, `--resume`, `--max-insns-per-fn N`.
+- Options: `--address HEX` (restrict to given functions), `--workers N`, `--memory-budget-gb`, `--output DIR`, `--checkpoint FILE`, `--format jsonl|c`, `--resume`, `--no-resume`, `--function-timeout-seconds N`, `--max-insns-per-fn N`. The last three are accepted by the parser and by the command's usage error but are not listed in `ghidrust --help`.
 - It must run under `tools/memory_guard.py`, which puts the process in a Windows Job Object with a hard memory cap. Without it, the command refuses to start.
 - Each worker is a separate process (`ghidrust-batch-worker`), so a crash or timeout in one function does not lose the others. Results are written durably and a rerun with `--resume` skips completed functions.
 - **Exit code.** The command exits 0 only when every function is complete or an unstructured fallback. It exits **1** when any function is `partial` or `failed`. This is intentional: results are still fully written to `--output`, and the code tells automation that the run needs review.

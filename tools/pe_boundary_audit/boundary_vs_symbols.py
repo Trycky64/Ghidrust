@@ -1,5 +1,5 @@
 import subprocess, json, sys, glob, os
-nm='C:/Tools/mingw64/bin/nm.exe'
+nm='nm'
 # usage: boundary_vs_symbols.py <ghidrust.exe> <fixture-dir>   (fixtures from build_fixtures.sh)
 G=sys.argv[1] if len(sys.argv)>1 else './ghidrust.exe'
 FX=sys.argv[2] if len(sys.argv)>2 else 'fx'

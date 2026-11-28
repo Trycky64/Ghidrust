@@ -6,6 +6,8 @@ All notable changes to this community continuation of [oofz/Ghidrust](https://gi
 
 ### Fixed
 
+- Structuring correctness (semantic audit): region trees are now verified against the control-flow graph, loop condition polarity and loop exit are corrected, and any mismatch falls back to the unstructured goto form. The previous structurer produced wrong control flow on 95 of 190 audited test functions; after the fix 41 of 190 are fallbacks. Fallback counts are therefore higher than in earlier reports, by design. Earlier coverage and fallback numbers in older documents are superseded.
+
 - Decompiler stack overflow and region explosion on large control-flow graphs: structuring now charges a per-function construction budget and bounds loop bodies, so shared switch destinations and convergent subgraphs are no longer rebuilt repeatedly. On SQLite this removed the worker crashes and reduced the worst function from 21.97 MB of pseudocode ([docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md](docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md)).
 - Linear disassembly no longer runs past the end of non-`.pdata` functions: import thunks and call-target functions are bounded by their exact end or the next entry. In one campaign this turned 173 SQLite and 160 ripgrep partial results into complete ones ([docs/X86_64_INSTRUCTION_COVERAGE.md](docs/X86_64_INSTRUCTION_COVERAGE.md)).
 - Inline jump tables and out-of-function jump-table cells are treated as data or rejected after decode and dispatch validation.
