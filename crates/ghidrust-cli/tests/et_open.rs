@@ -52,7 +52,11 @@ fn cli_from_archive_then_detect_gate_php() {
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
     assert_eq!(v["loaded"].as_u64().unwrap(), 5, "{v}");
     assert_eq!(v["skipped"].as_u64().unwrap(), 1, "{v}");
-    let http = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/et-http-gate.bin");
+    let http = std::env::temp_dir().join(format!("et-http-gate-{}.bin", std::process::id()));
+    std::fs::write(&http, b"GET /gate.php HTTP/1.1
+Host: a.test
+
+").expect("http");
     let det = Command::new(bin())
         .args([
             "net",
