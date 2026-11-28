@@ -8,7 +8,9 @@ use ghidrust_net_capture::{
 use ghidrust_net_correlate::{
     compile_playbook, execute_closed_loop, execute_playbook_offline, playbook_to_mcp_chain,
 };
-use ghidrust_net_detect::{compile_rules_text, detect_capture_file, detect_frames, last_alerts, load_rules};
+use ghidrust_net_detect::{
+    compile_rules_text, detect_capture_file, detect_frames, last_alerts, load_rules,
+};
 use ghidrust_net_flow::Frame;
 use ghidrust_net_parse::extract_pivots;
 use ghidrust_net_rules::{
@@ -49,7 +51,8 @@ pub fn network_info_json() -> Value {
 }
 
 fn flag(args: &[String], name: &str) -> bool {
-    args.iter().any(|a| a == name || a == &format!("-{name}") || a == &format!("--{name}"))
+    args.iter()
+        .any(|a| a == name || a == &format!("-{name}") || a == &format!("--{name}"))
 }
 
 fn opt(args: &[String], name: &str) -> Option<String> {
@@ -154,12 +157,15 @@ fn hint_from_args(args: &[String]) -> NetHint {
 fn cmd_dig(args: &[String], json: bool) -> ExitCode {
     if let Some(aid) = opt(args, "from-alert").or_else(|| opt(args, "alert")) {
         let alerts = ALERT_INDEX.lock().unwrap().clone();
-        let Some(alert) = alerts.into_iter().find(|a| a.id == aid || a.sid.to_string() == aid) else {
+        let Some(alert) = alerts
+            .into_iter()
+            .find(|a| a.id == aid || a.sid.to_string() == aid)
+        else {
             eprintln!("error: alert not found: {aid}");
             return ExitCode::FAILURE;
         };
-        let path = opt(args, "path")
-            .or_else(|| alert.owner.as_ref().and_then(|o| o.image_path.clone()));
+        let path =
+            opt(args, "path").or_else(|| alert.owner.as_ref().and_then(|o| o.image_path.clone()));
         let Some(path) = path else {
             eprintln!("error: --path required when alert has no owner path");
             return ExitCode::FAILURE;
@@ -186,10 +192,7 @@ fn cmd_dig(args: &[String], json: bool) -> ExitCode {
                 if flag(args, "execute") {
                     match execute_playbook_offline(&plan) {
                         Ok(result) => {
-                            print_val(
-                                &json!({"plan": plan, "result": result}),
-                                json,
-                            );
+                            print_val(&json!({"plan": plan, "result": result}), json);
                             ExitCode::SUCCESS
                         }
                         Err(e) => {
@@ -526,7 +529,10 @@ fn cmd_rules(args: &[String], json: bool) -> ExitCode {
 }
 
 fn cmd_pivots(args: &[String], json: bool) -> ExitCode {
-    let Some(path) = opt(args, "pcap").or_else(|| opt(args, "file")).or_else(|| args.first().cloned()) else {
+    let Some(path) = opt(args, "pcap")
+        .or_else(|| opt(args, "file"))
+        .or_else(|| args.first().cloned())
+    else {
         eprintln!("usage: ghidrust net pivots --pcap FILE [-json]");
         return ExitCode::from(2);
     };
@@ -572,12 +578,27 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
     match tool {
         "net_dig" => {
             let hint = NetHint {
-                path: args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                path: args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 pid: args.get("pid").and_then(|v| v.as_u64()).map(|u| u as u32),
-                host: args.get("host").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                ioc: args.get("ioc").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                alert_id: args.get("alert_id").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                flow_ref: args.get("flow_ref").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                host: args
+                    .get("host")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                ioc: args
+                    .get("ioc")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                alert_id: args
+                    .get("alert_id")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                flow_ref: args
+                    .get("flow_ref")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
             };
             if let Some(aid) = &hint.alert_id {
                 let alerts = ALERT_INDEX.lock().unwrap().clone();
@@ -591,7 +612,10 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
                     .or_else(|| alert.owner.as_ref().and_then(|o| o.image_path.clone()))
                     .ok_or_else(|| "path required".to_string())?;
                 let cfg = ClosedLoopConfig {
-                    auto_analyze: args.get("execute").and_then(|v| v.as_bool()).unwrap_or(true),
+                    auto_analyze: args
+                        .get("execute")
+                        .and_then(|v| v.as_bool())
+                        .unwrap_or(true),
                     auto_decompile_limit: 3,
                     attach_live: args.get("live").and_then(|v| v.as_bool()).unwrap_or(false),
                 };
@@ -599,9 +623,16 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
                 Ok(serde_json::to_string_pretty(&job).unwrap())
             } else {
                 let plan = compile_playbook(&hint)?;
-                if args.get("execute").and_then(|v| v.as_bool()).unwrap_or(false) {
+                if args
+                    .get("execute")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false)
+                {
                     let result = execute_playbook_offline(&plan)?;
-                    Ok(serde_json::to_string_pretty(&json!({"plan": plan, "result": result})).unwrap())
+                    Ok(
+                        serde_json::to_string_pretty(&json!({"plan": plan, "result": result}))
+                            .unwrap(),
+                    )
                 } else {
                     Ok(serde_json::to_string_pretty(&plan).unwrap())
                 }
@@ -609,10 +640,19 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
         }
         "net_playbook" => {
             let hint = NetHint {
-                path: args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                path: args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 pid: args.get("pid").and_then(|v| v.as_u64()).map(|u| u as u32),
-                host: args.get("host").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                ioc: args.get("ioc").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                host: args
+                    .get("host")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                ioc: args
+                    .get("ioc")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 ..Default::default()
             };
             let plan = compile_playbook(&hint)?;
@@ -621,8 +661,14 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
         "net_connections" => {
             let filter = ConnFilter {
                 pid: args.get("pid").and_then(|v| v.as_u64()).map(|u| u as u32),
-                path_substr: args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                proto: args.get("proto").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                path_substr: args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                proto: args
+                    .get("proto")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 max: args.get("max").and_then(|v| v.as_u64()).map(|u| u as usize),
                 ..Default::default()
             };
@@ -637,15 +683,33 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
             let o = owner_for_pid(pid).map_err(|e| e.to_string())?;
             Ok(serde_json::to_string_pretty(&o).unwrap())
         }
-        "net_ifaces" => Ok(serde_json::to_string_pretty(&json!({"interfaces": list_interfaces()})).unwrap()),
+        "net_ifaces" => {
+            Ok(serde_json::to_string_pretty(&json!({"interfaces": list_interfaces()})).unwrap())
+        }
         "net_capture_start" => {
             let req = CaptureStartRequest {
-                iface: args.get("iface").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                filter: args.get("bpf").or_else(|| args.get("filter")).and_then(|v| v.as_str()).map(|s| s.to_string()),
+                iface: args
+                    .get("iface")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                filter: args
+                    .get("bpf")
+                    .or_else(|| args.get("filter"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 pid: args.get("pid").and_then(|v| v.as_u64()).map(|u| u as u32),
-                path_substr: args.get("path").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                out_dir: args.get("out").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                replay_path: args.get("replay_path").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                path_substr: args
+                    .get("path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                out_dir: args
+                    .get("out")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                replay_path: args
+                    .get("replay_path")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
                 ..Default::default()
             };
             let r = capture_start(req).map_err(|e| e.to_string())?;
@@ -705,7 +769,10 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
             }
             let alerts = detect_capture_file(std::path::Path::new(pcap), &rules, &attr)?;
             ALERT_INDEX.lock().unwrap().clone_from(&alerts);
-            Ok(serde_json::to_string_pretty(&json!({"alerts": alerts, "rules": rules_path})).unwrap())
+            Ok(
+                serde_json::to_string_pretty(&json!({"alerts": alerts, "rules": rules_path}))
+                    .unwrap(),
+            )
         }
         "net_alerts" => {
             let max = args.get("max").and_then(|v| v.as_u64()).map(|u| u as usize);
@@ -718,11 +785,26 @@ pub fn mcp_net(tool: &str, args: &Value, mode: AgentMode) -> Result<String, Stri
         "net_rules_list" => Ok(serde_json::to_string_pretty(&list_rules_json()).unwrap()),
         "net_rules_update" => {
             let opts = InstallOpts {
-                from_archive: args.get("from_archive").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                url: args.get("url").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                et_version: args.get("et_version").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                et_code: args.get("et_code").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                dest_root: args.get("dest").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                from_archive: args
+                    .get("from_archive")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                url: args
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                et_version: args
+                    .get("et_version")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                et_code: args
+                    .get("et_code")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
+                dest_root: args
+                    .get("dest")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
             };
             let rep = install_et_open(opts)?;
             Ok(serde_json::to_string_pretty(&rep).unwrap())
