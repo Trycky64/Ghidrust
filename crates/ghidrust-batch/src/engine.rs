@@ -42,6 +42,7 @@ pub struct BatchConfig {
     /// Resume automatically when a matching checkpoint exists.
     pub resume: bool,
     pub filter: FunctionFilter,
+    /// 0 = adaptive budget from real function bounds (default); >0 = explicit cap, reported as LIMIT.
     pub max_insns_per_fn: usize,
     pub conv: CallConv,
     /// Override used by integration tests; production resolves the sibling worker binary.
@@ -60,7 +61,7 @@ impl Default for BatchConfig {
             format: OutputFormat::Jsonl,
             resume: true,
             filter: FunctionFilter::default(),
-            max_insns_per_fn: 4096,
+            max_insns_per_fn: 0,
             conv: CallConv::Windows,
             worker_executable: None,
             function_timeout: Duration::from_secs(120),
@@ -1082,15 +1083,30 @@ fn worker_loop(
                         }
                     }
                 }
-                decoder
-                    .as_mut()
-                    .unwrap()
-                    .disassemble_range_result(&program, function.entry, max_insns)
-                    .map(|result| {
-                        let partial_reason = disassembly_partial_reason(&result, max_insns);
-                        (result.insns, partial_reason)
-                    })
-                    .map_err(|e| format!("disassembly: {e}"))
+                let session = decoder.as_mut().unwrap();
+                if max_insns == 0 {
+                    session
+                        .disassemble_function_adaptive(&program, function.entry, ADAPTIVE_INSN_CEILING)
+                        .map(|(result, note)| {
+                            let mut reason = disassembly_partial_reason(&result, max_insns);
+                            if let Some(n) = note {
+                                reason = Some(match reason {
+                                    Some(r) => format!("{n}; {r}"),
+                                    None => format!("LIMIT: {n}"),
+                                });
+                            }
+                            (result.insns, reason)
+                        })
+                        .map_err(|e| format!("disassembly: {e}"))
+                } else {
+                    session
+                        .disassemble_range_result(&program, function.entry, max_insns)
+                        .map(|result| {
+                            let partial_reason = disassembly_partial_reason(&result, max_insns);
+                            (result.insns, partial_reason)
+                        })
+                        .map_err(|e| format!("disassembly: {e}"))
+                }
             }
         };
         add_us(&phase_metrics.disassembly_us, disasm_started.elapsed());
@@ -1177,9 +1193,12 @@ fn worker_loop(
     }
 }
 
+/// Safety ceiling for adaptive decode (matches decomp).
+const ADAPTIVE_INSN_CEILING: usize = 1 << 20;
+
 fn disassembly_partial_reason(result: &DisasmRangeResult, max_insns: usize) -> Option<String> {
     match result.stop_reason {
-        DisasmStopReason::Count => Some(format!("instruction limit reached ({max_insns})")),
+        DisasmStopReason::Count => Some(format!("LIMIT: instruction limit reached ({max_insns})")),
         DisasmStopReason::DecodeFail => Some(format!(
             "decoding stopped at {:#x}: {}",
             result.decode_error_va.unwrap_or_default(),
@@ -1286,5 +1305,62 @@ mod tests {
             !checkpoint_advanced.get(),
             "checkpoint flush must not run after the output flush fails"
         );
+    }
+
+    fn nop_program(len: usize, ret_at: usize) -> (Program, u64) {
+        let base = 0x1400_01000u64;
+        let mut bytes = vec![0x90u8; len];
+        bytes[ret_at] = 0xC3;
+        let mut program = Program::new("budget".into(), "PE32+");
+        program.blocks.push(MemoryBlock {
+            name: ".text".into(),
+            va: base,
+            size: len as u64,
+            bytes,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        (program, base)
+    }
+
+    #[test]
+    fn linear_decode_past_function_end_hits_section_end_but_adaptive_does_not() {
+        // SQLite regression: short function at the front of a section with no
+        // function after it. Linear decode ran to the end of mapped bytes.
+        let (program, base) = nop_program(6000, 3);
+        let mut d = DisasmSession::new(&program).unwrap();
+        let old = d.disassemble_range_result(&program, base, 4096 * 4).unwrap();
+        assert_eq!(old.stop_reason, DisasmStopReason::DecodeFail);
+        assert!(old.decode_error.unwrap().contains("no bytes"));
+        let (r, note) = d
+            .disassemble_function_adaptive(&program, base, ADAPTIVE_INSN_CEILING)
+            .unwrap();
+        assert_eq!(r.insns.len(), 4);
+        assert!(note.is_none());
+        assert!(disassembly_partial_reason(&r, 0).is_none());
+    }
+
+    #[test]
+    fn adaptive_budget_exceeds_old_4096_cap_without_limit() {
+        let (program, base) = nop_program(6000, 5000);
+        let mut d = DisasmSession::new(&program).unwrap();
+        let old = d.disassemble_range_result(&program, base, 4096).unwrap();
+        assert_eq!(old.stop_reason, DisasmStopReason::Count);
+        assert!(disassembly_partial_reason(&old, 4096).unwrap().starts_with("LIMIT:"));
+        let (r, note) = d
+            .disassemble_function_adaptive(&program, base, ADAPTIVE_INSN_CEILING)
+            .unwrap();
+        assert_eq!(r.insns.len(), 5001);
+        assert!(note.is_none());
+    }
+
+    #[test]
+    fn adaptive_ceiling_truncation_is_reported() {
+        let (program, base) = nop_program(6000, 5000);
+        let mut d = DisasmSession::new(&program).unwrap();
+        let (r, note) = d.disassemble_function_adaptive(&program, base, 100).unwrap();
+        assert_eq!(r.insns.len(), 100);
+        assert!(note.unwrap().contains("ceiling 100"));
     }
 }

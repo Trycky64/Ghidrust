@@ -102,6 +102,55 @@ impl DisasmSession {
         }
         disasm_linear(prog, &mut self.engine, start, max_insns, false)
     }
+    /// Adaptive per-function decode: bounded by the real function end (stored
+    /// `.pdata`/analysis end, else grown body bounded by the next function
+    /// start), with strict safety ceilings. The returned note, when present,
+    /// states why the result may be incomplete (a `LIMIT`).
+    pub fn disassemble_function_adaptive(
+        &mut self,
+        prog: &Program,
+        entry: u64,
+        ceiling_insns: usize,
+    ) -> Result<(DisasmRangeResult, Option<String>)> {
+        let stored = prog
+            .function_containing(entry)
+            .filter(|f| f.end > entry)
+            .map(|f| (f.end, f.seed_kind == Some(crate::program::FunctionSeedKind::Pdata)));
+        let mut note = None;
+        let end = match stored {
+            Some((e, true)) => e,
+            _ => {
+                let g = crate::pe_functions::grow_function_report(
+                    prog,
+                    entry,
+                    None,
+                    &crate::pe_functions::GrowBudget::default(),
+                );
+                if g.stop.is_limit() {
+                    note = Some(format!(
+                        "function body growth stopped at safety ceiling ({:?}) after {} instructions",
+                        g.stop, g.insns
+                    ));
+                }
+                stored.map_or(g.end, |(e, _)| e.max(g.end))
+            }
+        };
+        let cap = (end.saturating_sub(entry) as usize).clamp(1, ceiling_insns.max(1));
+        let r = disasm_bounded(
+            prog,
+            &mut self.engine,
+            entry,
+            cap,
+            false,
+            Some(end),
+            prog.function_containing(entry).map(|f| f.entry),
+        )?;
+        if r.stop_reason == DisasmStopReason::Count && r.insns.len() >= ceiling_insns {
+            let m = format!("adaptive instruction ceiling {ceiling_insns} reached");
+            note = Some(note.map_or(m.clone(), |n| format!("{n}; {m}")));
+        }
+        Ok((r, note))
+    }
 }
 
 fn apply_engine_opts(engine: &mut Engine, opts: &DisasmEngineOpts) -> Result<()> {
