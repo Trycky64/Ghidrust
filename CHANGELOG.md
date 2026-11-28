@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes to this community continuation of [oofz/Ghidrust](https://github.com/oofz/Ghidrust). Entries describe only what the repository history and the documents under `docs/` show. Measurements are specific to the binaries named in those documents.
+
+## v0.2.0-rc.1 (release candidate)
+
+### Fixed
+
+- Decompiler stack overflow and region explosion on large control-flow graphs: structuring now charges a per-function construction budget and bounds loop bodies, so shared switch destinations and convergent subgraphs are no longer rebuilt repeatedly. On SQLite this removed the worker crashes and reduced the worst function from 21.97 MB of pseudocode ([docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md](docs/NATIVE_BATCH_REAL_BINARY_VALIDATION.md)).
+- Linear disassembly no longer runs past the end of non-`.pdata` functions: import thunks and call-target functions are bounded by their exact end or the next entry. In one campaign this turned 173 SQLite and 160 ripgrep partial results into complete ones ([docs/X86_64_INSTRUCTION_COVERAGE.md](docs/X86_64_INSTRUCTION_COVERAGE.md)).
+- Inline jump tables and out-of-function jump-table cells are treated as data or rejected after decode and dispatch validation.
+- Decoder: SHLD/SHRD, fences, XGETBV, FXSAVE/XSAVE family, PUSH imm, JRCXZ/LOOP, POP r/m, ARM64 CBZ/CBNZ/TBZ/TBNZ and MOVN/MOVZ/MOVK masks, and scalar EVEX forms with embedded rounding.
+
+### Added
+
+- Adaptive per-function instruction budget with reported limits; hitting it yields a `partial` result, distinct from an unstructured fallback and from an error.
+- Native batch engine (`ghidrust batch-decompile`): worker processes, durable JSONL output, checkpoint and resume, per-function timeout. Exit code 1 on partial or failed results is intentional and documented.
+- Memory guard (`tools/memory_guard.py`): Windows Job Object with a hard cap; a cap hit fails loudly with `MEMORY_CAP_HIT` and a non-zero exit. Batch refuses to run without it.
+- x86-64 scalar lifting with differential tests against native execution: CMOVcc, SETcc, MUL/IMUL/DIV/IDIV with `#DE`, shifts and rotates (immediate, 1, CL, memory), LAHF/SAHF, PUSHF/POPF, string instructions with REP, AH..BH, FS/GS, 67h addressing, POPCNT/LZCNT/TZCNT/BSF/BSR.
+- x86-64 extension lifting: table-driven SSE through AVX-512, MMX, x87 and BMI decoder; lifting of SSE..AVX2 integer, logic, move, shuffle and basic float operations, x87 stack, AES-NI, PCLMULQDQ, SHA, BMI/BMI2, EVEX masks, rounding and `vpternlog`. Compared natively where the host supports the instruction, otherwise against a reference model. See [docs/X86_EXTENSIONS_COVERAGE.md](docs/X86_EXTENSIONS_COVERAGE.md).
+- PE function discovery: recursive discovery from call targets, switch-table tracing, import thunks, and prologue seed correction. Audit of 328 additional functions on SQLite and ripgrep with no false positive found ([docs/PE_FUNCTION_BOUNDARY_AUDIT.md](docs/PE_FUNCTION_BOUNDARY_AUDIT.md)).
+- Structuring improvements: loop bodies confined, join-less if chains flattened.
+- Shared wgpu device across GPU paths (experimental).
+
+### Changed
+
+- Test isolation: tests that wrote generated files into `fixtures/` now use temporary directories; the GUI network detection tests use an isolated rules directory; a test checks the feature matrix against the committed documents. `scripts/Test-WorkspaceGuarded.ps1` runs the workspace tests under the memory cap.
+
+### Known limitations
+
+See the Limitations section of the [README](README.md): FMA3, x87 transcendentals and AVX-512 mask operations are not lifted; AVX-512 is not verified natively; the decompiler is not Hex-Rays class; coverage is not universal.
