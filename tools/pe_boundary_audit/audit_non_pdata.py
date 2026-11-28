@@ -21,7 +21,7 @@ pds=[p[0] for p in pd]
 allf=sorted((f['entry'],f['end'],f['seed_kind']) for f in j)
 truth={}
 if name.startswith('sqlite'):
-    out=subprocess.run(['C:/Tools/mingw64/bin/nm.exe','-n',name],capture_output=True,text=True).stdout
+    out=subprocess.run(['nm','-n',name],capture_output=True,text=True).stdout
     for l in out.splitlines():
         p=l.split()
         if len(p)==3 and p[1] in 'Tt': truth.setdefault(int(p[0],16),p[2])

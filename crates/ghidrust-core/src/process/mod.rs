@@ -938,8 +938,8 @@ mod tests {
 
     #[test]
     fn launch_command_line_plain_path_no_extra_quotes() {
-        let s = launch_command_line(Path::new(r"C:\tools\app.exe"), None);
-        assert_eq!(s, r"C:\tools\app.exe");
+        let s = launch_command_line(Path::new(r"C:\apps\app.exe"), None);
+        assert_eq!(s, r"C:\apps\app.exe");
     }
 
     #[test]

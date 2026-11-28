@@ -1,6 +1,6 @@
 <#
 Run one command under memory_guard.py (4 GiB job cap) while holding the
-machine-wide mutex Global\RustStudioGhidrustMemTest, so only one protected job
+machine-wide mutex Global\GhidrustMemTest, so only one protected job
 runs at a time across agents. Exit code = guard exit code (non-zero on
 MEMORY_CAP_HIT / timeout). Usage:
   Invoke-Guarded.ps1 [-Timeout 900] [-Cwd dir] [-Log file] cmd args...  (PowerShell eats a bare "--")
@@ -17,9 +17,9 @@ while ($i -lt $args.Count -and $args[$i] -in '-Timeout','-Cwd','-Log','-MemoryGi
   $i += 2
 }
 $Cmd = @($args[$i..($args.Count-1)])
-$guard = 'C:\Tools\Reverse\Ghidrust-w-mem\tools\memory_guard.py'
+$guard = Join-Path $PSScriptRoot '..\tools\memory_guard.py'
 if ($Cmd.Count -eq 0) { throw 'no command' }
-$m = New-Object System.Threading.Mutex($false, 'Global\RustStudioGhidrustMemTest')
+$m = New-Object System.Threading.Mutex($false, 'Global\GhidrustMemTest')
 try { [void]$m.WaitOne() } catch [System.Threading.AbandonedMutexException] {}
 try {
   $a = @($guard, '--memory-gib', $MemoryGiB, '--timeout', $Timeout, '--cwd', $Cwd)

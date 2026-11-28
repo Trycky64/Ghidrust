@@ -1,11 +1,12 @@
 # Real-binary operational validation
 
+> **Superseded numbers.** The batch results in this document were measured before the semantic structuring audit (which found wrong control flow on 95 of 190 audited functions and now falls back more often) and are kept only as history. Current counts are in the CHANGELOG.
+
 This validation used only open-source sources and locally compiled PE files.
 All builds and batch runs were launched through `tools/memory_guard.py` on
 Windows with an aggregate 4-GiB Job Object limit, 256-MiB requested headroom,
 8 workers by default, and a 120-second per-function timeout. The watchdog also
-enforced a separate wall-clock timeout. No RustStudio files, prior RustStudio
-exports/checkpoints, proprietary binaries, or FLEngine were used.
+enforced a separate wall-clock timeout. No proprietary binaries or prior exports/checkpoints were used.
 
 ## Sources and build commands
 
@@ -183,16 +184,16 @@ binary in a deterministic isolated directory, appends watchdog/orchestrator
 logs, stops on nonzero exit, and always resumes matching checkpoints. It binds
 the output root to the CLI SHA-256 and refuses a different build, so changing
 builds requires a new output root and cannot overwrite prior results. It does
-not touch the RustStudio worktree or its existing results.
+not touch any other worktree or its existing results.
 
 Create `authorized-binaries.txt` with one authorized binary path per line (lines
 starting with `#` are ignored), then run in PowerShell:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File `
-  C:\Tools\Reverse\Ghidrust-batch\scripts\Invoke-GhidrustNativeBatch.ps1 `
+  .\scripts\Invoke-GhidrustNativeBatch.ps1 `
   -Manifest C:\path\authorized-binaries.txt `
-  -ExePath C:\Tools\Reverse\Ghidrust-batch\target\release\ghidrust.exe `
+  -ExePath .\target\release\ghidrust.exe `
   -OutputRoot C:\path\native-batch-results `
   -Workers 8 -MemoryGiB 4 -HeadroomMiB 256 `
   -FunctionTimeoutSeconds 120 -RunTimeoutSeconds 7200
