@@ -509,7 +509,8 @@ fn check(case: &Case) {
                         m.gpr[4] += 8;
                         assert_eq!(m.gpr[4], 0x7000_0100, "unbalanced stack");
                     }
-                    let (ra, rc, rd, fo) = unsafe { (case.native)(a, c, d, fl, rsi_in as *mut u64) };
+                    let (ra, rc, rd, fo) =
+                        unsafe { (case.native)(a, c, d, fl, rsi_in as *mut u64) };
                     let cell = unsafe { ptr.read() };
                     let ctx = format!(
                         "{} {} a={a:#x} c={c:#x} d={d:#x} fl={fl:#x}",
@@ -1337,7 +1338,19 @@ fn string_case(
                             "{name} back={backward} cnt={count} var={variant} rax={rax:#x} fl={fl:#x}"
                         );
                         assert_eq!(m.gpr[0], ra, "rax {ctx}");
-                        assert_eq!(m.gpr[1], rc, "rcx {ctx}");
+                        // With a 32-bit address size and a zero count, no iteration runs. Whether the
+                        // CPU then zero-extends ECX into RCX is microarchitecture-dependent (observed
+                        // to differ between CI hosts), so accept either value in that one case.
+                        let rcx_undefined_upper = addr32 && count == 0;
+                        if rcx_undefined_upper {
+                            assert!(
+                                rc == m.gpr[1] || rc == (rcx_in & 0xffff_ffff),
+                                "rcx {ctx}: native {rc:#x}, model {:#x}",
+                                m.gpr[1]
+                            );
+                        } else {
+                            assert_eq!(m.gpr[1], rc, "rcx {ctx}");
+                        }
                         assert_eq!(m.gpr[6], rs, "rsi {ctx}");
                         assert_eq!(m.gpr[7], rd, "rdi {ctx}");
                         assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
