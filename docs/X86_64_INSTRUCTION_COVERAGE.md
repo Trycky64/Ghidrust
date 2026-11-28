@@ -1,5 +1,7 @@
 # x86-64 decoder and lifting coverage
 
+> **Superseded numbers.** The batch results in this document were measured before the semantic structuring audit (which found wrong control flow on 95 of 190 audited functions and now falls back more often) and are kept only as history. Current counts are in the CHANGELOG.
+
 This matrix describes evidence in the hand-written x86-64 decoder and the current IR lifter. The five evidence columns are intentionally separate: a mnemonic table entry does not mean that bytes decode correctly, lifting is meaningful, semantics are validated, or the final decompiler output is correct.
 
 - **Recognized**: an opcode/form branch exists in the decoder.
@@ -78,7 +80,7 @@ Remaining limitations: FS/GS override on string instructions is rejected by the 
 
 ## Decoder coverage found by partial-result triage (fix/boundaries-coverage)
 
-Source: batch-decompile of `sqlite-release.exe` (SQLite 3.54 amalgamation, MSVC release, open source) and the open-source ripgrep `rg.exe` (codex 0.172.0 bundle), campaign `Ghidrust-val-final-20261128-152418` as "before", the same binaries re-run with this branch as "after" (4 workers, `memory_guard.py` 4 GiB, no cap hit; peak committed 58 MB sqlite, 149 MB rg). The `partial_reason` field gives the root cause. "New" = function not in the stabilization-integrated baseline (171 sqlite, 157 rg).
+Source: batch-decompile of `sqlite-release.exe` (SQLite 3.54 amalgamation, MinGW-w64 GCC 15.2.0 -O2, open source) and the open-source ripgrep `rg.exe` (codex 0.172.0 bundle), campaign `Ghidrust-val-final-20261128-152418` as "before", the same binaries re-run with this branch as "after" (4 workers, `memory_guard.py` 4 GiB, no cap hit; peak committed 58 MB sqlite, 149 MB rg). The `partial_reason` field gives the root cause. "New" = function not in the stabilization-integrated baseline (171 sqlite, 157 rg).
 
 Partial results before (sqlite 178, rg 230), by root cause:
 

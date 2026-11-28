@@ -4,6 +4,22 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Batch decompilation refuses to run outside a memory-capped Windows Job
+/// Object (a deliberate safety feature). These tests therefore need
+/// `tools/memory_guard.py`. Without it they skip with an explicit message,
+/// unless GHIDRUST_REQUIRE_GUARD=1 is set (as in CI's guarded step), in which
+/// case a missing guard is a hard failure.
+fn guard_available(test: &str) -> bool {
+    if std::env::var_os("GHIDRUST_MEMORY_GUARD_JOB").is_some() {
+        return true;
+    }
+    if std::env::var("GHIDRUST_REQUIRE_GUARD").as_deref() == Ok("1") {
+        panic!("{test}: GHIDRUST_REQUIRE_GUARD=1 but not running under tools/memory_guard.py");
+    }
+    eprintln!("SKIPPED {test}: not running under tools/memory_guard.py (protected batch mode needs a Windows Job Object)");
+    false
+}
+
 fn run(code: [u8; 8]) -> (Option<i32>, String, String) {
     let root = tempfile::tempdir().unwrap();
     let input = root.path().join("synthetic-pe.exe");
@@ -26,18 +42,30 @@ fn run(code: [u8; 8]) -> (Option<i32>, String, String) {
 
 #[test]
 fn exit_zero_when_all_functions_complete() {
+    if !guard_available("exit_zero_when_all_functions_complete") {
+        return;
+    }
     let (code, jsonl, stderr) = run([0x55, 0x48, 0x89, 0xe5, 0x31, 0xc0, 0x5d, 0xc3]);
-    assert!(jsonl.contains("\"status\":\"ok\""), "{jsonl}
-{stderr}");
+    assert!(
+        jsonl.contains("\"status\":\"ok\""),
+        "{jsonl}
+{stderr}"
+    );
     assert_eq!(code, Some(0), "{stderr}");
 }
 
 #[test]
 fn exit_one_when_any_function_is_partial() {
+    if !guard_available("exit_one_when_any_function_is_partial") {
+        return;
+    }
     // xor eax,eax; four undecodable 0x06 bytes; pop rbp; ret
     let (code, jsonl, stderr) = run([0x31, 0xc0, 0x06, 0x06, 0x06, 0x06, 0x5d, 0xc3]);
-    assert!(jsonl.contains("\"status\":\"partial\""), "{jsonl}
-{stderr}");
+    assert!(
+        jsonl.contains("\"status\":\"partial\""),
+        "{jsonl}
+{stderr}"
+    );
     assert!(stderr.contains("1 partial"), "{stderr}");
     assert_eq!(code, Some(1), "{stderr}");
 }

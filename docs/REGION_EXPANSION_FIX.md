@@ -1,5 +1,7 @@
 # Region construction growth and lossless fallback
 
+> **Superseded numbers.** The batch results in this document were measured before the semantic structuring audit (which found wrong control flow on 95 of 190 audited functions and now falls back more often) and are kept only as history. Current counts are in the CHANGELOG.
+
 The first stack-overflow fix bounded recursive structuring, but a subsequent
 SQLite validation run exposed a separate failure: region construction could
 still grow combinatorially. Switch cases and converging branches rebuilt shared
