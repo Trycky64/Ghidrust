@@ -670,6 +670,16 @@ fn try_gpu_pipeline(
     use pollster::block_on;
     use wgpu::util::DeviceExt;
 
+    // Each call creates and destroys its own wgpu instance, adapter and device.
+    // Doing that from several threads at once (the unit tests run in parallel)
+    // is suspected to trigger a native fast-fail (0xc0000409) in the Windows
+    // graphics driver at teardown, seen once and not reproduced. Serialize the
+    // whole create/use/destroy lifetime within the process.
+    static GPU_PIPELINE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _gpu_guard = GPU_PIPELINE_LOCK
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+
     let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
     let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
         power_preference: wgpu::PowerPreference::HighPerformance,
