@@ -186,7 +186,8 @@ pub fn emit_stage1_full_budget(
     let _ = copy_propagate(&mut ssa);
     let _ = const_fold(&mut ssa);
     let _ = dead_code_eliminate(&mut ssa);
-    let structure = ghidrust_structure::structure_function_with_budget(&cfg, &ssa, hints, max_region_nodes);
+    let structure =
+        ghidrust_structure::structure_function_with_budget(&cfg, &ssa, hints, max_region_nodes);
     let mut types = recover_with_name(&ssa, conv, name);
     // R2/R6: rename first param to `this` when requested.
     if emit_hints.method_this {
@@ -330,9 +331,9 @@ fn render_function(
     };
     let body_start = out.len();
     render_region_iter(&structure.region, 1, &mut ctx, &mut out);
-    let check = structure.unstructured_fallback.then(|| {
-        verify_unstructured_text(ssa, types, fold, emit_hints, &out[body_start..])
-    });
+    let check = structure
+        .unstructured_fallback
+        .then(|| verify_unstructured_text(ssa, types, fold, emit_hints, &out[body_start..]));
 
     let unrendered = {
         let rendered = &ctx.rendered_blocks;
@@ -371,7 +372,13 @@ pub fn verify_unstructured_text(
     let n = ssa.blocks.len();
     let succs_of = |b: u32| -> Vec<u32> {
         ssa.block(b)
-            .map(|x| x.successors.iter().copied().filter(|s| (*s as usize) < n).collect())
+            .map(|x| {
+                x.successors
+                    .iter()
+                    .copied()
+                    .filter(|s| (*s as usize) < n)
+                    .collect()
+            })
             .unwrap_or_default()
     };
     let mut reach: Vec<u32> = Vec::new();
@@ -416,7 +423,11 @@ pub fn verify_unstructured_text(
     labels.sort_unstable();
     if labels != reach {
         let lset: HashSet<u32> = labels.iter().copied().collect();
-        let missing: Vec<u32> = reach.iter().copied().filter(|b| !lset.contains(b)).collect();
+        let missing: Vec<u32> = reach
+            .iter()
+            .copied()
+            .filter(|b| !lset.contains(b))
+            .collect();
         chk.error = Some(format!(
             "label set differs from reachable set (missing {missing:?}, labels {} vs reachable {})",
             labels.len(),
@@ -1154,7 +1165,10 @@ fn emit_branch_target(v: &SsaOperand) -> String {
 /// successor 1 (the fall-through) the condition must be negated.
 fn loop_condition(ssa: &SsaFunction, test: u32, continue_target: u32) -> String {
     let cond = branch_condition(ssa, test);
-    let succs = ssa.block(test).map(|b| b.successors.as_slice()).unwrap_or(&[]);
+    let succs = ssa
+        .block(test)
+        .map(|b| b.successors.as_slice())
+        .unwrap_or(&[]);
     if succs.len() == 2 && succs[0] != continue_target && succs[1] == continue_target {
         format!("!({cond})")
     } else {
@@ -1824,14 +1838,17 @@ mod tests {
         samples.push((
             "diamond".into(),
             vec![
-                0x83, 0xff, 0x00, 0x74, 0x07, 0xb8, 0x01, 0x00, 0x00, 0x00, 0xeb, 0x02, 0x31,
-                0xc0, 0xc3,
+                0x83, 0xff, 0x00, 0x74, 0x07, 0xb8, 0x01, 0x00, 0x00, 0x00, 0xeb, 0x02, 0x31, 0xc0,
+                0xc3,
             ],
         ));
         let mut checked_edges = 0;
         for (name, bytes) in &samples {
             let r = stage1_budget(bytes, 0x1000, 0);
-            assert!(r.structure.unstructured_fallback, "{name}: expected fallback");
+            assert!(
+                r.structure.unstructured_fallback,
+                "{name}: expected fallback"
+            );
             let check = r.fallback_check.as_ref().expect("check present");
             assert!(check.ok, "{name}: {}", check.summary());
             assert_eq!(check.text_blocks, reachable_blocks(&r.ssa).len(), "{name}");
@@ -1870,7 +1887,12 @@ mod tests {
         let idx = body.rfind("goto block_").unwrap();
         let line_start = body[..idx].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let mut mutated = String::from(&body[..line_start]);
-        mutated.push_str(&body[body[idx..].find('\n').map(|i| idx + i + 1).unwrap_or(body.len())..]);
+        mutated.push_str(
+            &body[body[idx..]
+                .find('\n')
+                .map(|i| idx + i + 1)
+                .unwrap_or(body.len())..],
+        );
         let bad = verify_unstructured_text(&r.ssa, types, &fold, &eh, &mutated);
         assert!(!bad.ok, "dropped edge must be detected");
         // Drop a whole block: remove its label.
@@ -1894,7 +1916,11 @@ mod tests {
 
     #[test]
     fn while_condition_is_negated_when_body_is_the_fallthrough() {
-        let r = stage1_budget(&TOP_TEST_LOOP, 0x1000, ghidrust_structure::DEFAULT_MAX_REGION_NODES);
+        let r = stage1_budget(
+            &TOP_TEST_LOOP,
+            0x1000,
+            ghidrust_structure::DEFAULT_MAX_REGION_NODES,
+        );
         assert!(!r.structure.unstructured_fallback, "{}", r.pseudo_c);
         assert!(
             r.pseudo_c.contains("while (!("),
@@ -1907,7 +1933,11 @@ mod tests {
 
     #[test]
     fn structured_output_keeps_every_reachable_block_for_multi_exit_loop() {
-        let r = stage1_budget(&MULTI_EXIT_LOOP, 0x1000, ghidrust_structure::DEFAULT_MAX_REGION_NODES);
+        let r = stage1_budget(
+            &MULTI_EXIT_LOOP,
+            0x1000,
+            ghidrust_structure::DEFAULT_MAX_REGION_NODES,
+        );
         assert!(!r.structure.unstructured_fallback);
         assert_eq!(r.unrendered_reachable, 0);
         let emitted: std::collections::BTreeSet<u32> = (0..r.ssa.blocks.len() as u32)

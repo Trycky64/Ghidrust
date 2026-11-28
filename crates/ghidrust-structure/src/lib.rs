@@ -1001,7 +1001,8 @@ impl<'a> StructCtx<'a> {
             }
             if self.construction_cost >= self.max_region_nodes {
                 self.exceeded_budget = true;
-                self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
+                self.exceeded_reason
+                    .get_or_insert(FallbackReason::CostBudget);
                 return collapse_seq(seq);
             }
             self.construction_cost += 1;
@@ -1030,7 +1031,8 @@ impl<'a> StructCtx<'a> {
                     }
                     if self.construction_cost >= self.max_region_nodes {
                         self.exceeded_budget = true;
-                        self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
+                        self.exceeded_reason
+                            .get_or_insert(FallbackReason::CostBudget);
                         break;
                     }
                     self.construction_cost += 1;
@@ -1084,7 +1086,8 @@ impl<'a> StructCtx<'a> {
                 let join = self.if_join(then_id, else_id, stop_at);
                 if self.construction_cost >= self.max_region_nodes {
                     self.exceeded_budget = true;
-                    self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
+                    self.exceeded_reason
+                        .get_or_insert(FallbackReason::CostBudget);
                     return collapse_seq(seq);
                 }
                 self.construction_cost += 1;

@@ -37,7 +37,9 @@ fn same_pair(a: T, b: T, s0: u32, s1: u32) -> bool {
 }
 
 fn succs(ssa: &SsaFunction, b: u32) -> Vec<u32> {
-    ssa.block(b).map(|x| x.successors.clone()).unwrap_or_default()
+    ssa.block(b)
+        .map(|x| x.successors.clone())
+        .unwrap_or_default()
 }
 
 fn entry(r: &Region, next: T, ctx: Ctx) -> T {
@@ -46,7 +48,11 @@ fn entry(r: &Region, next: T, ctx: Ctx) -> T {
         Region::Seq(v) => match v.first() {
             None => next,
             Some(first) => {
-                let nxt = if v.len() > 1 { entry(&v[1], next, ctx) } else { next };
+                let nxt = if v.len() > 1 {
+                    entry(&v[1], next, ctx)
+                } else {
+                    next
+                };
                 entry(first, nxt, ctx)
             }
         },
@@ -79,7 +85,9 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
                         ));
                     }
                 }
-                many => errs.push(format!("block_{b}: multiway {many:?} emitted as plain block")),
+                many => errs.push(format!(
+                    "block_{b}: multiway {many:?} emitted as plain block"
+                )),
             }
         }
         Region::Return(b) => {
@@ -89,11 +97,18 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
         }
         Region::Seq(v) => {
             for (i, e) in v.iter().enumerate() {
-                let n = if i + 1 < v.len() { entry(&v[i + 1], next, ctx) } else { next };
+                let n = if i + 1 < v.len() {
+                    entry(&v[i + 1], next, ctx)
+                } else {
+                    next
+                };
                 walk(e, n, ctx, ssa, errs);
             }
         }
-        Region::IfThen { header, then_branch } => {
+        Region::IfThen {
+            header,
+            then_branch,
+        } => {
             let s = succs(ssa, *header);
             if s.len() != 2 {
                 errs.push(format!("if block_{header}: CFG has {} succs", s.len()));
@@ -108,7 +123,11 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
             }
             walk(then_branch, next, ctx, ssa, errs);
         }
-        Region::IfThenElse { header, then_branch, else_branch } => {
+        Region::IfThenElse {
+            header,
+            then_branch,
+            else_branch,
+        } => {
             let s = succs(ssa, *header);
             if s.len() != 2 {
                 errs.push(format!("if/else block_{header}: CFG has {} succs", s.len()));
@@ -127,7 +146,10 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
         }
         Region::While { header, body } => {
             let s = succs(ssa, *header);
-            let inner = Ctx { cont: T::B(*header), brk: next };
+            let inner = Ctx {
+                cont: T::B(*header),
+                brk: next,
+            };
             if s.len() != 2 {
                 errs.push(format!("while block_{header}: CFG has {} succs", s.len()));
             } else {
@@ -141,12 +163,21 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
             }
             walk(body, T::B(*header), inner, ssa, errs);
         }
-        Region::DoWhile { header, body, latch } => {
-            let inner = Ctx { cont: T::B(*latch), brk: next };
+        Region::DoWhile {
+            header,
+            body,
+            latch,
+        } => {
+            let inner = Ctx {
+                cont: T::B(*latch),
+                brk: next,
+            };
             let hs = succs(ssa, *header);
             let be = entry(body, T::B(*latch), inner);
             if header != latch && !(hs.len() == 1 && be == T::B(hs[0])) {
-                errs.push(format!("do block_{header}: header succs {hs:?}, body enters {be:?}"));
+                errs.push(format!(
+                    "do block_{header}: header succs {hs:?}, body enters {be:?}"
+                ));
             }
             let ls = succs(ssa, *latch);
             if ls.len() != 2 || !same_pair(T::B(*header), next, ls[0], ls[1]) {
@@ -157,7 +188,10 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
             walk(body, T::B(*latch), inner, ssa, errs);
         }
         Region::Loop { header, body } => {
-            let inner = Ctx { cont: T::B(*header), brk: next };
+            let inner = Ctx {
+                cont: T::B(*header),
+                brk: next,
+            };
             let hs = succs(ssa, *header);
             let be = entry(body, T::B(*header), inner);
             if !(hs.len() == 1 && be == T::B(hs[0])) {
@@ -167,7 +201,11 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
             }
             walk(body, T::B(*header), inner, ssa, errs);
         }
-        Region::Switch { header, cases, default } => {
+        Region::Switch {
+            header,
+            cases,
+            default,
+        } => {
             let want: BTreeSet<u32> = succs(ssa, *header).into_iter().collect();
             let mut got = BTreeSet::new();
             for c in cases {
@@ -186,10 +224,16 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
                 None => {}
             }
             if got != want {
-                errs.push(format!("switch block_{header}: CFG {want:?} structured {got:?}"));
+                errs.push(format!(
+                    "switch block_{header}: CFG {want:?} structured {got:?}"
+                ));
             }
         }
-        Region::ShortCircuit { parts, then_branch, else_branch } => {
+        Region::ShortCircuit {
+            parts,
+            then_branch,
+            else_branch,
+        } => {
             let hs: BTreeSet<u32> = parts.iter().map(|p| p.header).collect();
             let mut want = BTreeSet::new();
             for h in &hs {
@@ -203,7 +247,10 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
             if let T::B(x) = entry(then_branch, next, ctx) {
                 got.insert(x);
             }
-            let ee = else_branch.as_ref().map(|e| entry(e, next, ctx)).unwrap_or(next);
+            let ee = else_branch
+                .as_ref()
+                .map(|e| entry(e, next, ctx))
+                .unwrap_or(next);
             if let T::B(x) = ee {
                 got.insert(x);
             }
@@ -221,7 +268,10 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
         Region::Unstructured(v) => {
             for b in v {
                 if b.successors != succs(ssa, b.block) {
-                    errs.push(format!("unstructured block_{}: successor list differs from CFG", b.block));
+                    errs.push(format!(
+                        "unstructured block_{}: successor list differs from CFG",
+                        b.block
+                    ));
                 }
             }
         }
@@ -241,7 +291,10 @@ fn walk(r: &Region, next: T, ctx: Ctx, ssa: &SsaFunction, errs: &mut Vec<String>
 
 pub fn check_region(region: &Region, ssa: &SsaFunction) -> Vec<String> {
     let mut errs = Vec::new();
-    let ctx = Ctx { cont: T::Unknown, brk: T::Unknown };
+    let ctx = Ctx {
+        cont: T::Unknown,
+        brk: T::Unknown,
+    };
     walk(region, T::End, ctx, ssa, &mut errs);
     errs
 }
@@ -268,8 +321,12 @@ fn run(name: &str, bytes: &[u8], base: u64) -> Option<Outcome> {
         &EmitHints::default(),
     );
     if std::env::var("GR_FX_DUMP").is_ok_and(|v| v == name) {
-        eprintln!("{}
-{}", ghidrust_structure::dump_region(&r.structure.region), r.pseudo_c);
+        eprintln!(
+            "{}
+{}",
+            ghidrust_structure::dump_region(&r.structure.region),
+            r.pseudo_c
+        );
     }
     Some(Outcome {
         errs: check_region(&r.structure.region, &r.ssa),
