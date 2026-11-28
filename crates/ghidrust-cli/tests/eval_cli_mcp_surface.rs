@@ -839,11 +839,21 @@ fn eval_cli_mcp_surface_catalog() {
         &["artifact", "get", "none", "-json"],
         &["error", "not", "usage", "{", "[", "artifact"],
     ));
-    rows.push(expect_cli_ok(
-        "cli:process_list",
-        &["process", "list", "-json"],
-        &["["],
-    ));
+    // The live process bridge is Windows-only: strict on Windows, and on other
+    // hosts the command must fail honestly with the platform error.
+    if cfg!(windows) {
+        rows.push(expect_cli_ok(
+            "cli:process_list",
+            &["process", "list", "-json"],
+            &["["],
+        ));
+    } else {
+        rows.push(expect_cli_honest(
+            "cli:process_list",
+            &["process", "list", "-json"],
+            &["Windows-only"],
+        ));
+    }
     rows.push(expect_cli_json(
         "cli:net_ifaces",
         &["net", "ifaces", "-json"],
