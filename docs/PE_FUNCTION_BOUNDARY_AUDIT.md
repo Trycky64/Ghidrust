@@ -76,3 +76,24 @@ These match section 1's "after" columns exactly; with .pdata the P5 claim (0 mis
 ### 4.3 Disassembly range for non-.pdata functions
 
 Found while triaging partial results (see `X86_64_INSTRUCTION_COVERAGE.md`): `DisasmSession::disassemble_range_result` walked every non-.pdata function linearly, so each of the 171 sqlite import thunks was decoded to the end of `.text` (up to 3526 instructions) and reported partial. Import thunks are now bounded by their end; call-target functions stop at the next discovered entry or int3 padding. Result: sqlite partial 178 to 5, rg partial 230 to 69, no address added or removed.
+
+## 5. Removal evidence: three rg functions dropped from the detected set
+
+Binary: ripgrep `rg.exe` (open source, 3618 `.pdata` rows, image base 0x140000000; `.text` 0x140001000 +0x2e52d0, flags 0x60000020). `FUN_14029b988`, `FUN_1402c1ea0` and `FUN_1402c7ef0` were detected from `.pdata` rows in earlier campaigns and are no longer detected after `structural_jump_table_row` (commit f7dc8f8). Evidence below was measured with a stand-alone `.pdata` parser (struct unpack, no analyzer), `objdump -d -M intel` (never executing rg.exe) and `ghidrust.exe disasm/function-at`. A raw byte scan of `.text` for `E8/E9/0F 8x/EB/7x` rel targets and `lea r,[rip+d]` that resolve to each address found no hit for any of the three.
+
+| | `FUN_14029b988` | `FUN_1402c1ea0` | `FUN_1402c7ef0` |
+|---|---|---|---|
+| Section | `.text` | `.text` | `.text` |
+| `.pdata` row (index) | 2858: [0x14029b988, 0x14029b9e0), 0x58 bytes | 3021: [0x1402c1ea0, 0x1402c201c), 0x17c bytes | 3067: [0x1402c7ef0, 0x1402c7f9f), 0xaf bytes |
+| Preceding row ends exactly at begin | yes (row begins 0x14029b961) | yes (row begins 0x1402c13a7) | yes (row begins 0x1402c76fc) |
+| Unwind info (VA, bytes) | 0x1403f0a34: `21 00 00 00` + chained RUNTIME_FUNCTION {0x29b700, 0x29b72c} | 0x1403f2744: `21 00 00 00` + chain {0x2c1360, 0x2c13a7} | 0x1403f2a98: `21 00 00 00` + chain {0x2c76a0, 0x2c76fc} |
+| Unwind meaning | version 1, flags 4 (UNW_FLAG_CHAININFO), prolog 0, 0 codes: a fragment of a parent function, not an entry | same | same |
+| Direct call/jmp/jcc/`lea rip` to the start | none | none | none |
+| Only code reference to the start | `0x14029b7bb: 8b 8c 87 88 b9 29 00 mov ecx,[rdi+rax*4+0x29b988]` then `add rcx,rdi; jmp rcx` (rdi = image base) | `0x1402c14bf: 8b 94 82 a0 1e 2c 00 mov edx,[rdx+rax*4+0x2c1ea0]` then `add rdx,rax` (rax = image base via `lea rax,[rip-..]` = 0x140000000) | `0x1402c779d: 8b 84 84 f0 7e 2c 00 mov eax,[r12+rax*4+0x2c7ef0]` then `add rax,r12; jmp rax` |
+| Raw bytes (first 24) | `f7 b7 29 00 fd b7 29 00 03 b8 29 00 09 b8 29 00 0f b8 29 00 d9 b7 29 00` | `19 16 2c 00 87 16 2c 00 2f 1e 2c 00 f0 17 2c 00 00 18 2c 00 ec 17 2c 00` | `aa 77 2c 00 d1 77 2c 00 f1 77 2c 00 0b 78 2c 00 25 78 2c 00 6d 78 2c 00` |
+| Row content as data | 22 four-byte RVA cells, all code targets 0x14029b7d9..0x14029b961, no tail bytes | RVA cells (0x2c1619, 0x2c1687, 0x2c1e2f, ...) followed by a byte index table and a second run of RVA cells; 0x17c bytes, no instruction | RVA cells (0x2c77aa, 0x2c77d1, 0x2c77f1, ...) followed by byte index data (`00`/`01`), 0xaf bytes |
+| Decoded as code (engine `--linear`, objdump agrees for the first) | `div dword ptr [rdi-0x4802ffd7]; sub [rax],eax; add edi,[rax-0x47f6ffd7]; sub [rax],eax` | `sbb [rsi],edx; sub al,0; xchg [rsi],edx; sub al,0` | `stosb; ja 0x1402c7f1f; add cl,dl; ja 0x1402c7f23` |
+| Engine now | `function-at`: no function contains 0x14029b988 | no function contains 0x1402c1ea0 | no function contains 0x1402c7ef0 |
+| Verdict | removal supported | removal supported | removal supported |
+
+Each address is the base of an image-relative switch table (the `mov reg,[base+idx*4+TABLE_RVA]` pattern, with a byte index table for the larger two), each cell targets code inside the preceding function, the unwind data is a chained fragment, and the garbage decode (`div`/`sbb`/`stosb` on RVA bytes) shows the bytes are not code. Nothing references the start as a call or tail-call target. Evidence is sufficient for all three, so none was restored. Not measured: the pre-f7dc8f8 analyzer output for these rows was not rerun; the claim is only that the current engine detects none and that the bytes are table data.
