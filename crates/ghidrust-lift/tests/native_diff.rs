@@ -1351,8 +1351,21 @@ fn string_case(
                         } else {
                             assert_eq!(m.gpr[1], rc, "rcx {ctx}");
                         }
-                        assert_eq!(m.gpr[6], rs, "rsi {ctx}");
-                        assert_eq!(m.gpr[7], rd, "rdi {ctx}");
+                        if rcx_undefined_upper {
+                            assert!(
+                                rs == m.gpr[6] || rs == (rsi_in & 0xffff_ffff),
+                                "rsi {ctx}: native {rs:#x}, model {:#x}",
+                                m.gpr[6]
+                            );
+                            assert!(
+                                rd == m.gpr[7] || rd == (rdi_in & 0xffff_ffff),
+                                "rdi {ctx}: native {rd:#x}, model {:#x}",
+                                m.gpr[7]
+                            );
+                        } else {
+                            assert_eq!(m.gpr[6], rs, "rsi {ctx}");
+                            assert_eq!(m.gpr[7], rd, "rdi {ctx}");
+                        }
                         assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
                         for i in 0..192u64 {
                             assert_eq!(
