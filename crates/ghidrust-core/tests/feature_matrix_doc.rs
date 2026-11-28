@@ -16,15 +16,59 @@ fn read_doc(name: &str) -> String {
     std::fs::read_to_string(docs_dir().join(name)).expect("doc")
 }
 
+/// Hand-written, committed reference list (independent of `ANALYZER_NAMES`).
+fn expected_analyzers() -> Vec<String> {
+    let mut p = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    p.push("tests/reference/expected_analyzers.txt");
+    std::fs::read_to_string(p)
+        .expect("reference list")
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(String::from)
+        .collect()
+}
+
 #[test]
-fn matrix_lists_all_and_marks_have() {
-    let matrix = read_doc("GHIDRA_FEATURE_MATRIX.md");
-    for name in ANALYZER_NAMES {
-        assert!(matrix.contains(name), "missing {name}");
+fn reference_analyzers_all_implemented() {
+    let expected = expected_analyzers();
+    assert_eq!(expected.len(), 24, "reference list edited unexpectedly");
+    check_expected_against(&expected, ANALYZER_NAMES);
+}
+
+fn check_expected_against(expected: &[String], names: &[&str]) {
+    let catalog: Vec<String> = analyzer_catalog().iter().map(|c| c.name.to_string()).collect();
+    for e in expected {
+        assert!(
+            names.contains(&e.as_str()),
+            "reference analyzer missing from engine: {e}"
+        );
+        assert!(
+            catalog.contains(e),
+            "reference analyzer missing from catalog: {e}"
+        );
     }
-    // Each A.xx row should be have
+}
+
+#[test]
+#[should_panic(expected = "reference analyzer missing from engine")]
+fn reference_check_fails_when_analyzer_removed() {
+    let reduced: Vec<&str> = ANALYZER_NAMES
+        .iter()
+        .copied()
+        .filter(|n| *n != "Stack")
+        .collect();
+    check_expected_against(&expected_analyzers(), &reduced);
+}
+
+#[test]
+fn matrix_doc_covers_reference() {
+    let matrix = read_doc("GHIDRA_FEATURE_MATRIX.md");
+    for name in expected_analyzers() {
+        assert!(matrix.contains(&name), "doc missing {name}");
+    }
     for line in matrix.lines() {
-        if line.trim_start().starts_with("| A.") && line.contains('|') {
+        if line.trim_start().starts_with("| A.") {
             assert!(line.contains("**have**"), "A-row not have: {line}");
         }
     }

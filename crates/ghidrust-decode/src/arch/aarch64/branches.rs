@@ -13,13 +13,13 @@ pub fn try_decode(wd: u32, address: u64, raw: &[u8]) -> Option<Result<Instructio
     if (wd & 0xff000010) == 0x54000000 {
         return Some(decode_b_cond(wd, address, raw));
     }
-    if (wd & 0x7e000000) == 0x34000000 {
+    if (wd & 0x7f000000) == 0x34000000 {
         return Some(decode_cbz(wd, address, raw, false));
     }
     if (wd & 0x7f000000) == 0x35000000 {
         return Some(decode_cbz(wd, address, raw, true));
     }
-    if (wd & 0x7e000000) == 0x36000000 {
+    if (wd & 0x7f000000) == 0x36000000 {
         return Some(decode_tbz(wd, address, raw, false));
     }
     if (wd & 0x7f000000) == 0x37000000 {

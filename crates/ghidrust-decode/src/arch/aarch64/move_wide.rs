@@ -4,14 +4,15 @@ use crate::error::Result;
 use crate::insn::Instruction;
 
 pub fn try_decode(wd: u32, address: u64, raw: &[u8]) -> Option<Result<Instruction>> {
-    if (wd & 0x1f80_0000) == 0x1280_0000 {
+    // Move wide (immediate): sf opc(30:29) 100101 hw imm16 Rd; opc 00=MOVN, 10=MOVZ, 11=MOVK.
+    if (wd & 0x7f80_0000) == 0x1280_0000 {
+        return Some(decode_movn(wd, address, raw));
+    }
+    if (wd & 0x7f80_0000) == 0x5280_0000 {
         return Some(decode_movz(wd, address, raw));
     }
     if (wd & 0x7f80_0000) == 0x7280_0000 {
         return Some(decode_movk(wd, address, raw));
-    }
-    if (wd & 0x7f80_0000) == 0x3280_0000 {
-        return Some(decode_movn(wd, address, raw));
     }
     None
 }
@@ -56,7 +57,10 @@ fn decode_movn(wd: u32, address: u64, raw: &[u8]) -> Result<Instruction> {
     let imm16 = bit(wd, 5, 20);
     let rd = bit(wd, 0, 4);
     let shift = hw * 16;
-    let imm = !((imm16 as u64) << shift);
+    let mut imm = !((imm16 as u64) << shift);
+    if sf == 0 {
+        imm &= 0xffff_ffff;
+    }
     let reg = if sf != 0 { x(rd) } else { w(rd) };
     Ok(Instruction::with_text(
         address,
