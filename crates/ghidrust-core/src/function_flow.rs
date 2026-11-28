@@ -141,9 +141,11 @@ fn resolve_table(
         return None;
     }
     let targets = bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|c| {
-            let v = u32::from_le_bytes(c.try_into().unwrap());
+            let v = u32::from_le_bytes(*c);
             if rva_table {
                 prog.image_base.checked_add(v as u64)
             } else {

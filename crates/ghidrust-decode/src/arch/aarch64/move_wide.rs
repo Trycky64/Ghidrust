@@ -7,10 +7,10 @@ pub fn try_decode(wd: u32, address: u64, raw: &[u8]) -> Option<Result<Instructio
     if (wd & 0x1f80_0000) == 0x1280_0000 {
         return Some(decode_movz(wd, address, raw));
     }
-    if (wd & 0x1f80_0000) == 0x7280_0000 {
+    if (wd & 0x7f80_0000) == 0x7280_0000 {
         return Some(decode_movk(wd, address, raw));
     }
-    if (wd & 0x1f80_0000) == 0x3280_0000 {
+    if (wd & 0x7f80_0000) == 0x3280_0000 {
         return Some(decode_movn(wd, address, raw));
     }
     None

@@ -16,6 +16,7 @@ pub trait AllocHooks: Send + Sync {
         ptr
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // trait signature is public API; callers own the ptr contract
     fn realloc(&self, ptr: *mut u8, size: usize) -> *mut u8 {
         if ptr.is_null() {
             return self.malloc(size);
@@ -26,6 +27,7 @@ pub trait AllocHooks: Send + Sync {
         unsafe { std::alloc::realloc(ptr, layout, size) }
     }
 
+    #[allow(clippy::not_unsafe_ptr_arg_deref)] // trait signature is public API; callers own the ptr contract
     fn free(&self, ptr: *mut u8) {
         if ptr.is_null() {
             return;

@@ -8,7 +8,9 @@ fn bin() -> PathBuf {
 }
 
 fn archive() -> PathBuf {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    // Generated inputs go to a per-process temp dir; committed fixtures/ stay untouched.
+    let root = std::env::temp_dir().join(format!("et-open-fixtures-{}", std::process::id()));
+    std::fs::create_dir_all(&root).expect("tmp root");
     let tree = root.join("et-open-mini-tree");
     ghidrust_net_rules::write_mini_et_tree(&tree).expect("tree");
     let bytes = ghidrust_net_rules::tar_gz_dir(&tree).expect("tar");
@@ -52,7 +54,11 @@ fn cli_from_archive_then_detect_gate_php() {
     let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("json");
     assert_eq!(v["loaded"].as_u64().unwrap(), 5, "{v}");
     assert_eq!(v["skipped"].as_u64().unwrap(), 1, "{v}");
-    let http = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/et-http-gate.bin");
+    let http = std::env::temp_dir().join(format!("et-http-gate-{}.bin", std::process::id()));
+    std::fs::write(&http, b"GET /gate.php HTTP/1.1
+Host: a.test
+
+").expect("http");
     let det = Command::new(bin())
         .args([
             "net",
