@@ -32,3 +32,7 @@ dev/
 # OKF (okf/): code-only sources (crates/**/*.rs, Cargo.toml). Never invent
 # concepts from the blocked paths above, nor from docs/skill/fixtures/README.
 # Rule: .cursor/rules/okf-code-only.mdc — regen: python scripts/gen_okf.py
+
+# Python bytecode
+__pycache__/
+*.pyc
