@@ -1,49 +1,51 @@
-name: CI
+name: ci (ephemeral runners, native tests run unguarded)
 
 on:
   push:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-
 jobs:
-  linux:
-    name: Test (Linux)
-    runs-on: ubuntu-latest
+  ci:
+    name: ci (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
     steps:
       - uses: actions/checkout@v4
-
+        with:
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-
+        with:
+          components: rustfmt
       - uses: Swatinem/rust-cache@v2
-
-      - name: Test workspace libraries
-        run: cargo test --workspace --exclude ghidrust-gui --lib
-
-      - name: Build CLI release
-        run: cargo build --release -p ghidrust-cli
-
-  windows:
-    name: Test + build (Windows)
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Test workspace libraries
-        run: cargo test --workspace --lib
-
-      - name: Integration smoke (crypto fixtures)
-        run: cargo test -p ghidrust-cli --test eval_crypto_fixtures
-
-      - name: Build release binaries
-        run: cargo build --release -p ghidrust-cli -p ghidrust-gui
+      - name: Format check (changed crates only; tree is not fmt-clean)
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base="HEAD~1"
+          fi
+          crates=$(git diff --name-only "$base" HEAD -- 'crates/*' | cut -d/ -f2 | sort -u)
+          for c in $crates; do
+            if [ -f "crates/$c/Cargo.toml" ]; then
+              cargo fmt -p "$c" --check
+            fi
+          done
+      - name: Build
+        run: cargo build --workspace --locked
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
