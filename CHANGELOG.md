@@ -2,6 +2,14 @@
 
 All notable changes to this community continuation of [oofz/Ghidrust](https://github.com/oofz/Ghidrust). Entries describe only what the repository history and the documents under `docs/` show. Measurements are specific to the binaries named in those documents.
 
+## v0.2.0-rc.4 (release candidate)
+
+Supersedes v0.2.0-rc.3. Product code is identical to rc.2 and rc.3.
+
+### Fixed
+
+- Test only: the addr32 zero-count repeated string-op differential test now checks exact 64-bit values. The model must leave RCX/RSI/RDI unchanged (the REP pseudocode runs no iteration and writes nothing); the native result is compared exactly with a probe of the host, because some CPUs clear the upper halves in hardware (observed on a Windows CI host) while others preserve them. No lifter change.
+
 ## v0.2.0-rc.3 (release candidate)
 
 Supersedes v0.2.0-rc.2, whose tagged commit had a failing CI run on Windows (a differential test, not product code). Product code is identical to rc.2.

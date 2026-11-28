@@ -1282,6 +1282,11 @@ fn string_case(
             rd == rdi_p & 0xffff_ffff,
         )
     };
+    if upper != (false, false, false) {
+        eprintln!(
+            "note: {name}: this CPU clears upper halves (rcx,rsi,rdi) = {upper:?} on a zero-count addr32 rep; the documented pseudocode leaves them unchanged"
+        );
+    }
     let mut runs = 0;
     for backward in [false, true] {
         for count in [0u64, 1, 3, 5] {
@@ -1354,47 +1359,32 @@ fn string_case(
                             "{name} back={backward} cnt={count} var={variant} rax={rax:#x} fl={fl:#x}"
                         );
                         assert_eq!(m.gpr[0], ra, "rax {ctx}");
-                        // A repeated string op with a 32-bit address size and a zero count runs no
-                        // iteration. The manuals do not say whether the CPU still zero-extends
-                        // ECX/ESI/EDI into the 64-bit registers there, and hosts differ, so the
-                        // expectation comes from running the same instruction once on this host.
-                        let (e_rcx, e_rsi, e_rdi) = if addr32 && rep && count == 0 {
+                        // Zero count, repeated string op, 32-bit address size: the manuals' REP
+                        // pseudocode runs no iteration and writes nothing, so the model must leave
+                        // RCX/RSI/RDI untouched. Some CPUs deviate in hardware (they clear the upper
+                        // halves), so the native result is checked against a probe of this host,
+                        // never against the model.
+                        let zero_count_rep = addr32 && rep && count == 0;
+                        let (e_model, e_native) = if zero_count_rep {
+                            let host =
+                                |cleared: bool, v: u64| if cleared { v & 0xffff_ffff } else { v };
                             (
-                                if upper.0 {
-                                    rcx_in & 0xffff_ffff
-                                } else {
-                                    rcx_in
-                                },
-                                if upper.1 {
-                                    rsi_in & 0xffff_ffff
-                                } else {
-                                    rsi_in
-                                },
-                                if upper.2 {
-                                    rdi_in & 0xffff_ffff
-                                } else {
-                                    rdi_in
-                                },
+                                (rcx_in, rsi_in, rdi_in),
+                                (
+                                    host(upper.0, rcx_in),
+                                    host(upper.1, rsi_in),
+                                    host(upper.2, rdi_in),
+                                ),
                             )
                         } else {
-                            (rc, rs, rd)
+                            ((rc, rs, rd), (rc, rs, rd))
                         };
-                        // The model keeps the registers unchanged when no iteration runs. On a host
-                        // whose probe shows zero-extension, only the low halves are comparable with
-                        // the model; the native run is still compared exactly below.
-                        let zero_count_rep = addr32 && rep && count == 0;
-                        for (what, model, exp, cleared) in [
-                            ("rcx", m.gpr[1], e_rcx, upper.0),
-                            ("rsi", m.gpr[6], e_rsi, upper.1),
-                            ("rdi", m.gpr[7], e_rdi, upper.2),
-                        ] {
-                            if zero_count_rep && cleared {
-                                assert_eq!(model & 0xffff_ffff, exp, "{what} low half {ctx}");
-                            } else {
-                                assert_eq!(model, exp, "{what} {ctx}");
-                            }
-                        }
-                        assert_eq!((rc, rs, rd), (e_rcx, e_rsi, e_rdi), "native {ctx}");
+                        assert_eq!(
+                            (m.gpr[1], m.gpr[6], m.gpr[7]),
+                            e_model,
+                            "model rcx/rsi/rdi {ctx}"
+                        );
+                        assert_eq!((rc, rs, rd), e_native, "native rcx/rsi/rdi {ctx}");
                         assert_eq!(m.flag_bits() & ALL, fo & ALL, "flags {ctx}");
                         for i in 0..192u64 {
                             assert_eq!(
