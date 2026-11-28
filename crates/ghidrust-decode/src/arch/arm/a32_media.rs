@@ -13,42 +13,36 @@ pub fn try_decode(word: u32, address: u64, raw: &[u8]) -> Option<Result<Instruct
 }
 
 fn try_neon_vfp(word: u32, address: u64, raw: &[u8]) -> Option<Result<Instruction>> {
-    // VMOV (register): cond 1110 0001 0000 Rn 0000 0000 Rd
-    if (word & 0x0ff0_0fff) == 0x0e10_0000 {
+    // VADD (floating-point) A1: cond 1110 0D11 Vn Vd 101 sz N 0 M 0 Vm (ARM ARM F6.1.222).
+    // sz=0: Sd,Sn,Sm (reg = Vx:bit); sz=1: Dd,Dn,Dm (reg = bit:Vx).
+    if (word & 0x0fb0_0e50) == 0x0e30_0a00 && (word >> 28) != 0xf {
         let cond = (word >> 28) & 0xf;
-        let rd = (word >> 12) & 0xf;
-        let rm = word & 0xf;
+        let dbit = (word >> 22) & 1;
+        let nbit = (word >> 7) & 1;
+        let mbit = (word >> 5) & 1;
+        let (vd, vn, vm) = ((word >> 12) & 0xf, (word >> 16) & 0xf, word & 0xf);
         let suffix = cond_suffix(cond);
-        let mnemonic = if suffix.is_empty() {
-            "vmov".into()
+        let (ty, ops) = if (word >> 8) & 1 == 1 {
+            (
+                "f64",
+                format!(
+                    "{}, {}, {}",
+                    neon_d(dbit << 4 | vd),
+                    neon_d(nbit << 4 | vn),
+                    neon_d(mbit << 4 | vm)
+                ),
+            )
         } else {
-            format!("vmov{suffix}")
+            (
+                "f32",
+                format!("s{}, s{}, s{}", vd << 1 | dbit, vn << 1 | nbit, vm << 1 | mbit),
+            )
         };
         return Some(Ok(Instruction::with_text(
             address,
             raw.to_vec(),
-            mnemonic,
-            format!("{}, {}", neon_d(rd), neon_d(rm)),
-            4,
-        )));
-    }
-    // VADD.F32 Dd, Dn, Dm: cond 1110 0011 0 Dn 0010 1 Dm 0 Dd
-    if (word & 0xfe70_0f50) == 0xee30_0b00 {
-        let cond = (word >> 28) & 0xf;
-        let d = ((word >> 22) & 1) << 4 | ((word >> 12) & 0xf);
-        let n = ((word >> 7) & 0xf) << 1 | ((word >> 16) & 0xf);
-        let m = word & 0xf;
-        let suffix = cond_suffix(cond);
-        let mnemonic = if suffix.is_empty() {
-            "vadd.f32".into()
-        } else {
-            format!("vadd.f32{suffix}")
-        };
-        return Some(Ok(Instruction::with_text(
-            address,
-            raw.to_vec(),
-            mnemonic,
-            format!("{}, {}, {}", neon_d(d), neon_d(n), neon_d(m)),
+            format!("vadd.{ty}{suffix}"),
+            ops,
             4,
         )));
     }

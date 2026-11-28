@@ -179,4 +179,16 @@ mod tests {
         let svc = eng.disasm_one(&[0x00, 0x00, 0x00, 0xef], 0x0).unwrap();
         assert_eq!(svc.mnemonic, "svc");
     }
+
+    #[test]
+    fn arm_a32_vadd_encodings() {
+        let mut eng = Engine::open(Arch::Arm, Mode::LITTLE_ENDIAN).unwrap();
+        // vadd.f64 d0, d1, d2 -> ee310b02 ; vadd.f32 s0, s1, s2 -> ee300a81
+        let a = eng.disasm_one(&0xee31_0b02u32.to_le_bytes(), 0x1000).unwrap();
+        assert_eq!(a.mnemonic, "vadd.f64");
+        assert_eq!(a.operands, "d0, d1, d2");
+        let b = eng.disasm_one(&0xee30_0a81u32.to_le_bytes(), 0x1004).unwrap();
+        assert_eq!(b.mnemonic, "vadd.f32");
+        assert_eq!(b.operands, "s0, s1, s2");
+    }
 }

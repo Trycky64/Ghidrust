@@ -153,4 +153,25 @@ mod tests {
         let bl = eng.disasm_one(&[0x00, 0x00, 0x00, 0x94], 0x0).unwrap();
         assert_eq!(bl.mnemonic, "bl");
     }
+
+    #[test]
+    fn aarch64_cbz_tbz_move_wide_encodings() {
+        let mut eng = Engine::open(Arch::Arm64, Mode::LITTLE_ENDIAN).unwrap();
+        let mut d = |w: u32| {
+            let i = eng.disasm_one(&w.to_le_bytes(), 0x1000).unwrap();
+            (i.mnemonic.to_string(), i.operands.to_string())
+        };
+        // ARM ARM: CBZ 0x34000000, CBNZ 0x35000000 (sf adds 0x80000000); TBZ 0x36.., TBNZ 0x37..
+        assert_eq!(d(0x3400_0041).0, "cbz");
+        assert_eq!(d(0x3500_0041).0, "cbnz");
+        assert_eq!(d(0xb500_0040).0, "cbnz");
+        assert_eq!(d(0x3600_0040).0, "tbz");
+        assert_eq!(d(0x3700_0040).0, "tbnz");
+        // MOVN opc=00, MOVZ opc=10, MOVK opc=11
+        assert_eq!(d(0x1282_4680), ("movn".into(), "w0, #0xffffedcb".into()));
+        assert_eq!(d(0x5282_4680), ("movz".into(), "w0, #0x1234".into()));
+        assert_eq!(d(0x7282_4680), ("movk".into(), "w0, #0x1234".into()));
+        assert_eq!(d(0xd280_2468).0, "movz");
+        assert_eq!(d(0x9280_0000).0, "movn");
+    }
 }
