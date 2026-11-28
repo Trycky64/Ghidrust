@@ -302,7 +302,9 @@ fn print_help() {
          Usage:\n\
            ghidrust version | --version | -V [--json]\n\
            ghidrust batch-decompile <path> [--address HEX ...] [--workers N] [--memory-budget-gb 4]\n\
-                     [--output DIR] [--checkpoint FILE] [--format jsonl|c] [--resume]\n\
+                     [--output DIR] [--checkpoint FILE] [--format jsonl|c] [--resume | --no-resume]\n\
+                     [--function-timeout-seconds N] [--max-insns-per-fn N]\n\
+                     [--min-function-size N] [--max-functions N]\n\
            ghidrust list-functions <path> [-out FILE] [-json]   (JSONL: entry,end,name,size)\n\
            ghidrust load <path|--project DIR --file-id ID> [--out FILE] [--json]\n\
            ghidrust disasm <path> [--addr <hex>] [--count N] [--skip-bad] [--linear|--flow]\n\
