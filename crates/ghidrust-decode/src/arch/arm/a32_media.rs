@@ -14,7 +14,7 @@ pub fn try_decode(word: u32, address: u64, raw: &[u8]) -> Option<Result<Instruct
 
 fn try_neon_vfp(word: u32, address: u64, raw: &[u8]) -> Option<Result<Instruction>> {
     // VMOV (register): cond 1110 0001 0000 Rn 0000 0000 Rd
-    if (word & 0x0fe0_0fff) == 0x0e10_0000 {
+    if (word & 0x0ff0_0fff) == 0x0e10_0000 {
         let cond = (word >> 28) & 0xf;
         let rd = (word >> 12) & 0xf;
         let rm = word & 0xf;
@@ -33,7 +33,7 @@ fn try_neon_vfp(word: u32, address: u64, raw: &[u8]) -> Option<Result<Instructio
         )));
     }
     // VADD.F32 Dd, Dn, Dm: cond 1110 0011 0 Dn 0010 1 Dm 0 Dd
-    if (word & 0xfe50_0f50) == 0xee30_0b00 {
+    if (word & 0xfe70_0f50) == 0xee30_0b00 {
         let cond = (word >> 28) & 0xf;
         let d = ((word >> 22) & 1) << 4 | ((word >> 12) & 0xf);
         let n = ((word >> 7) & 0xf) << 1 | ((word >> 16) & 0xf);
