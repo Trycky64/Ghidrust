@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [windows-latest, ubuntu-22.04]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -48,9 +48,63 @@ jobs:
           name: dist-${{ runner.os }}
           path: dist/*
 
+  smoke-linux:
+    name: smoke (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-Linux
+          path: dist
+      - name: Smoke test the packaged Linux binary
+        shell: bash
+        run: |
+          set -eu
+          tar xzf dist/*.tar.gz -C dist
+          bin=$(ls -d dist/ghidrust-*-Linux)/ghidrust
+          "$bin" --version | tee /dev/stderr | grep -q "^ghidrust "
+          n=$("$bin" list-functions fixtures/tiny_x64.elf -json | wc -l)
+          test "$n" -ge 1
+          "$bin" list-functions fixtures/tiny_x64.elf -json | head -1 | grep -q '"entry"'
+          # Protected batch mode needs a Windows Job Object; on Linux it must refuse cleanly.
+          if "$bin" batch-decompile fixtures/analysis_lab.pe --workers 2 --no-resume --output out >/dev/null 2>err.txt; then
+            echo "batch unexpectedly succeeded without a guard"; exit 1
+          fi
+          grep -q "memory_guard\|Job Object" err.txt
+
+  smoke-windows:
+    name: smoke (windows)
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-Windows
+          path: dist
+      - name: Smoke test the packaged Windows binary
+        shell: bash
+        run: |
+          set -eu
+          cd dist && 7z x ghidrust-*-Windows.zip >/dev/null && cd ..
+          bin=$(ls -d dist/ghidrust-*-Windows)/ghidrust.exe
+          "$bin" --version | grep -q "^ghidrust "
+          test "$("$bin" list-functions fixtures/analysis_lab.pe -json | wc -l)" -ge 1
+          python tools/memory_guard.py --memory-gib 4 --timeout 300 -- "$bin" batch-decompile fixtures/analysis_lab.pe --workers 2 --no-resume --output out
+          if python tools/memory_guard.py --memory-gib 1 --timeout 120 --log probe.jsonl -- python tools/memory_guard_probe.py --confirm-allocation; then
+            echo "cap probe unexpectedly passed"; exit 1
+          fi
+          grep -q '"memory_cap_hit": true' probe.jsonl
+
   publish:
     name: publish
-    needs: build
+    needs: [build, smoke-linux, smoke-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write

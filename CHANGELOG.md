@@ -2,6 +2,14 @@
 
 All notable changes to this community continuation of [oofz/Ghidrust](https://github.com/oofz/Ghidrust). Entries describe only what the repository history and the documents under `docs/` show. Measurements are specific to the binaries named in those documents.
 
+## v0.2.0-rc.5 (release candidate)
+
+Supersedes v0.2.0-rc.4. Product code is unchanged.
+
+### Fixed
+
+- Release packaging: the Linux binary is now built on ubuntu-22.04 (older glibc) instead of the newest runner image, because the rc.4 Linux binary required GLIBC 2.43 and did not start on Ubuntu 24.04. The release workflow now smoke-tests the packaged binaries before publishing: Linux on ubuntu-22.04 and ubuntu-24.04 (`--version`, `list-functions`, and a clean refusal of unguarded `batch-decompile`), Windows (`--version`, `list-functions`, guarded `batch-decompile`, memory-cap probe).
+
 ## v0.2.0-rc.4 (release candidate)
 
 Supersedes v0.2.0-rc.3. Product code is identical to rc.2 and rc.3.
