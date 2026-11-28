@@ -1,0 +1,29 @@
+# Hand-written reference: analyzers Ghidrust must provide (one per line).
+# Maintained by hand, NOT generated from ANALYZER_NAMES. Names follow Ghidra's
+# analyzer list (Analysis > Auto Analyze options). Removing an analyzer from the
+# engine must fail tests/feature_matrix_doc.rs; add a line here only when a new
+# analyzer is deliberately committed to.
+ASCII Strings
+Unicode Strings
+Aggressive Instruction Finder
+Call Convention ID
+Call-Fixup Installer
+Create Address Tables
+Crypto Capabilities
+Decompiler Parameter ID
+Decompiler Switch Analysis
+Demangler Microsoft
+Embedded Media
+Find Crypt
+Function ID
+Function Start Search
+Non-Returning Functions - Discovered
+Obfuscated Strings
+PDB MSDIA
+PDB Universal
+Shared Return Calls
+Stack
+Variadic Function Signature Override
+WindowsPE x86 PE RTTI Analyzer
+Windows x86 Propagate External Parameters
+WindowsResourceReference
