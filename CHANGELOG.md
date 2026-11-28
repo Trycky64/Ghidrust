@@ -4,6 +4,18 @@ All notable changes to this community continuation of [oofz/Ghidrust](https://gi
 
 ## v0.2.0-rc.1 (release candidate)
 
+### Measured results (supersede all earlier numbers)
+
+`batch-decompile --workers 2`, no instruction cap, release build, under the 4 GiB memory guard, all with exit code 0 and no memory-cap hit:
+
+| Binary | Functions | ok | unstructured_fallback | partial | failed |
+|--------|----------:|---:|----------------------:|--------:|-------:|
+| sqlite-release | 2,620 | 2,113 | 507 | 0 | 0 |
+| sqlite-debug | 4,115 | 3,901 | 214 | 0 | 0 |
+| ripgrep 15.2.0 | 3,771 | 2,953 | 818 | 0 | 0 |
+
+Workspace tests: 834 passed, 0 failed, 4 ignored. Fallback counts are higher than before the structuring audit by design (see Fixed).
+
 ### Fixed
 
 - Structuring correctness (semantic audit): region trees are now verified against the control-flow graph, loop condition polarity and loop exit are corrected, and any mismatch falls back to the unstructured goto form. The previous structurer produced wrong control flow on 95 of 190 audited test functions; after the fix 41 of 190 are fallbacks. Fallback counts are therefore higher than in earlier reports, by design. Earlier coverage and fallback numbers in older documents are superseded.
@@ -26,6 +38,8 @@ All notable changes to this community continuation of [oofz/Ghidrust](https://gi
 
 ### Changed
 
+- `ghidrust-decomp`: the wgpu instance, adapter and device lifetime in the GPU decompile path is serialized within the process. One test run had exited with 0xc0000409 after 66 passing tests; 16 reruns did not reproduce it, so the cause is a suspected graphics-driver teardown race, not a proven root cause.
+- Native differential test for 32-bit-address REP string instructions accepts either RCX upper-bit behaviour when the count is zero (it differs between CPUs).
 - Test isolation: tests that wrote generated files into `fixtures/` now use temporary directories; the GUI network detection tests use an isolated rules directory; a test checks the feature matrix against the committed documents. `scripts/Test-WorkspaceGuarded.ps1` runs the workspace tests under the memory cap.
 
 ### Known limitations
