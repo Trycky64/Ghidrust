@@ -28,7 +28,7 @@ jobs:
         with:
           components: rustfmt
       - uses: Swatinem/rust-cache@v2
-      - name: Format check (changed crates only; tree is not fmt-clean)
+      - name: Format check (changed Rust files only; tree is not fmt-clean)
         shell: bash
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
@@ -39,13 +39,19 @@ jobs:
           if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
             base="HEAD~1"
           fi
-          crates=$(git diff --name-only "$base" HEAD -- 'crates/*' | cut -d/ -f2 | sort -u)
-          for c in $crates; do
-            if [ -f "crates/$c/Cargo.toml" ]; then
-              cargo fmt -p "$c" --check
-            fi
+          files=$(git diff --name-only --diff-filter=ACMR "$base" HEAD -- 'crates/*.rs')
+          for f in $files; do
+            rustfmt --edition 2021 --check "$f"
           done
       - name: Build
         run: cargo build --workspace --locked
       - name: Test
         run: cargo test --workspace --no-fail-fast
+      - name: Guarded batch tests (Windows only, under tools/memory_guard.py)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GHIDRUST_REQUIRE_GUARD: "1"
+        run: |
+          python tools/memory_guard.py --memory-gib 4 --timeout 900 -- cargo test -p ghidrust-batch --test synthetic_batch -- --test-threads=1
+          python tools/memory_guard.py --memory-gib 4 --timeout 900 -- cargo test -p ghidrust-cli --test batch_exit_code -- --test-threads=1

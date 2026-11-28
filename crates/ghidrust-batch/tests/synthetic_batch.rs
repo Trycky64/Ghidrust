@@ -2,8 +2,27 @@ use ghidrust_batch::FunctionFilter;
 use ghidrust_batch::{BatchConfig, BatchEngine};
 use std::path::PathBuf;
 
+/// Batch decompilation refuses to run outside a memory-capped Windows Job
+/// Object (a deliberate safety feature). These tests therefore need
+/// `tools/memory_guard.py`. Without it they skip with an explicit message,
+/// unless GHIDRUST_REQUIRE_GUARD=1 is set (as in CI's guarded step), in which
+/// case a missing guard is a hard failure.
+fn guard_available(test: &str) -> bool {
+    if std::env::var_os("GHIDRUST_MEMORY_GUARD_JOB").is_some() {
+        return true;
+    }
+    if std::env::var("GHIDRUST_REQUIRE_GUARD").as_deref() == Ok("1") {
+        panic!("{test}: GHIDRUST_REQUIRE_GUARD=1 but not running under tools/memory_guard.py");
+    }
+    eprintln!("SKIPPED {test}: not running under tools/memory_guard.py (protected batch mode needs a Windows Job Object)");
+    false
+}
+
 #[test]
 fn progressive_synthetic_batches_stream_to_disk() {
+    if !guard_available("progressive_synthetic_batches_stream_to_disk") {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let worker = PathBuf::from(env!("CARGO_BIN_EXE_ghidrust-batch-worker"));
     for count in [1usize, 8, 32] {
@@ -29,6 +48,9 @@ fn progressive_synthetic_batches_stream_to_disk() {
 
 #[test]
 fn full_pipeline_filters_by_address_and_resumes_matching_checkpoint() {
+    if !guard_available("full_pipeline_filters_by_address_and_resumes_matching_checkpoint") {
+        return;
+    }
     let root = tempfile::tempdir().unwrap();
     let input = root.path().join("synthetic-pe.exe");
     std::fs::write(&input, synthetic_pe()).unwrap();
