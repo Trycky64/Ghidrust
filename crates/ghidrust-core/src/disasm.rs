@@ -474,6 +474,7 @@ fn disasm_bounded(
 ) -> Result<DisasmRangeResult> {
     let mut out = Vec::new();
     let seeds = seed_set(prog, self_entry);
+    let mut max_target = 0u64;
     let mut va = start;
     let mut steps = 0usize;
     let mut decode_gaps = 0usize;
@@ -512,8 +513,29 @@ fn disasm_bounded(
                         break;
                     }
                 }
+                for t in flow_targets(&insn) {
+                    // Only targets inside this function's own bound prove that code
+                    // continues past a table (calls/tail jumps elsewhere do not).
+                    if bound_end.is_some_and(|e| t < e) {
+                        max_target = max_target.max(t);
+                    }
+                }
+                let terminal = is_terminal_transfer(insn.mnemonic.as_str())
+                    || matches!(insn.mnemonic.as_str(), "call" | "callq");
                 out.push(insn);
                 va = next;
+                if terminal {
+                    if let Some((tbl_start, tbl_end)) = embedded_table_after(prog, va, bound_end) {
+                        if max_target >= tbl_start {
+                            // Code is known to continue past the table: skip only the cells.
+                            va = tbl_end;
+                        } else {
+                            // Table (plus index bytes) runs to the end of the function.
+                            stop_reason = DisasmStopReason::FunctionEnd;
+                            break;
+                        }
+                    }
+                }
             }
             Err(error) => {
                 if skip_bad {
@@ -551,6 +573,29 @@ fn disasm_bounded(
         entry: None,
         end: None,
     })
+}
+
+/// Detect an inline absolute-RVA jump table placed right after a terminal
+/// transfer or a (non-returning) call, optionally after up to 3 padding bytes.
+/// Cells must be image-relative RVAs into executable memory and lie near the
+/// table (a real table's targets are in the same function). Returns the
+/// `[start, end)` range of the leading cell run (at least 2 cells).
+fn embedded_table_after(prog: &Program, va: u64, bound_end: Option<u64>) -> Option<(u64, u64)> {
+    let limit = bound_end.unwrap_or(u64::MAX);
+    for skip in 0..=3u64 {
+        if skip > 0 {
+            let b = prog.read_va(va + skip - 1, 1)?;
+            if !matches!(b.first(), Some(0x66 | 0x90 | 0xCC | 0x0F | 0x1F | 0x00)) {
+                return None;
+            }
+        }
+        let p = va + skip;
+        let run = crate::pe_functions::near_code_rva_cell_run(prog, p, limit.min(p + 4096));
+        if run >= 8 {
+            return Some((p, p + run));
+        }
+    }
+    None
 }
 
 fn disasm_flow(
@@ -821,6 +866,104 @@ mod tests {
         let result = session.disassemble_range_result(&prog, base, 8).unwrap();
         assert_eq!(result.insns.len(), 2);
         assert_eq!(result.stop_reason, DisasmStopReason::FunctionEnd);
+    }
+
+    fn table_prog(bytes: Vec<u8>, end_off: u64) -> (Program, u64) {
+        let base = 0x1_4000_1000u64;
+        let mut prog = Program::new("tbl".into(), "PE32+");
+        prog.image_base = 0x1_4000_0000;
+        prog.blocks.push(MemoryBlock {
+            name: ".text".into(),
+            va: base,
+            size: bytes.len() as u64,
+            bytes,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        prog.analysis.functions.push(
+            crate::program::FunctionInfo::new(base, base + end_off, "pdata")
+                .with_seed_kind(crate::program::FunctionSeedKind::Pdata),
+        );
+        (prog, base)
+    }
+
+    #[test]
+    fn inline_jump_table_after_ret_is_data_not_code() {
+        // xor eax,eax; ret; nop pad; 3 absolute-RVA cells (0x1000..0x1002); index bytes.
+        let mut b = vec![0x31, 0xc0, 0xc3, 0x90];
+        for rva in [0x1000u32, 0x1002, 0x1001] {
+            b.extend_from_slice(&rva.to_le_bytes());
+        }
+        b.extend_from_slice(&[0x00, 0x01, 0x02, 0xcc]);
+        let end = b.len() as u64;
+        let (prog, base) = table_prog(b, end);
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, base, 64).unwrap();
+        assert_eq!(r.stop_reason, DisasmStopReason::FunctionEnd, "{r:?}");
+        assert_eq!(r.insns.len(), 2);
+        assert!(r.decode_error_va.is_none());
+    }
+
+    #[test]
+    fn inline_jump_table_followed_by_real_code_is_skipped() {
+        // test eax,eax; jne -> code after table; ret; pad; 3 cells; xor eax,eax; ret
+        let mut b = vec![0x85, 0xc0, 0x75, 0x10, 0xc3, 0xcc, 0xcc, 0xcc];
+        for rva in [0x1000u32, 0x1002, 0x1004] {
+            b.extend_from_slice(&rva.to_le_bytes());
+        }
+        b.extend_from_slice(&[0x31, 0xc0, 0xc3]);
+        let end = b.len() as u64;
+        let (prog, base) = table_prog(b, end);
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, base, 64).unwrap();
+        let mn: Vec<_> = r.insns.iter().map(|i| i.mnemonic.as_str()).collect();
+        assert_eq!(mn, ["test", "jne", "ret", "xor", "ret"], "{r:?}");
+        assert_eq!(r.stop_reason, DisasmStopReason::FunctionEnd);
+    }
+
+    #[test]
+    fn ret_followed_by_real_code_is_not_a_table() {
+        // ret; 4-aligned real code (push rbx; sub rsp,0x20; ...) must still decode.
+        let b = vec![0xc3, 0x90, 0x90, 0x90, 0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x5b, 0xc3];
+        let end = b.len() as u64;
+        let (prog, base) = table_prog(b, end);
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, base, 64).unwrap();
+        assert!(r.insns.len() >= 5, "{r:?}");
+    }
+
+    #[test]
+    fn code_after_jmp_that_looks_like_small_rvas_is_not_a_table() {
+        // Regression (rg.exe 0x14023c7ce): `jmp +0b` then 4-aligned
+        // `mov byte [rax+8],0; mov qword [rax],0` whose bytes read as two small
+        // RVAs. Far-away targets must not be taken as a jump table.
+        let mut b = vec![0x31, 0xc0, 0xeb, 0x0b];
+        b.extend_from_slice(&[0xc6, 0x40, 0x08, 0x00, 0x48, 0xc7, 0x00, 0x00, 0x00, 0x00, 0x00]);
+        b.extend_from_slice(&[0x48, 0x83, 0xc4, 0x28, 0xc3]);
+        let end = b.len() as u64;
+        let (mut prog, base) = table_prog(b, end);
+        prog.blocks[0].bytes.resize(0x10_0000, 0xcc);
+        prog.blocks[0].size = prog.blocks[0].bytes.len() as u64;
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, base, 64).unwrap();
+        assert_eq!(r.insns.len(), 6, "{:?}", r.insns);
+        assert!(r.decode_error_va.is_none());
+    }
+
+    #[test]
+    fn unaligned_table_after_noreturn_call_and_cc_pad_is_data() {
+        // call; int3 pad; unaligned cells (rg.exe 0x140298ef0 shape).
+        let mut b = vec![0xe8, 0x00, 0x00, 0x00, 0x00, 0xcc];
+        for rva in [0x1000u32, 0x1005, 0x1002] {
+            b.extend_from_slice(&rva.to_le_bytes());
+        }
+        let end = b.len() as u64;
+        let (prog, base) = table_prog(b, end);
+        let mut session = DisasmSession::new(&prog).unwrap();
+        let r = session.disassemble_range_result(&prog, base, 64).unwrap();
+        assert_eq!(r.stop_reason, DisasmStopReason::FunctionEnd, "{r:?}");
+        assert_eq!(r.insns.len(), 1);
     }
 
     #[test]

@@ -151,7 +151,9 @@ pub fn parse_runtime_functions_report(prog: &Program) -> RuntimeFunctionParseRep
         ..Default::default()
     };
     for function in out.iter().copied() {
-        if let Some(reason) = verified_chained_jump_table(prog, data, function, &out) {
+        if let Some(reason) = verified_chained_jump_table(prog, data, function, &out)
+            .or_else(|| structural_jump_table_row(prog, function))
+        {
             report
                 .rejected_jump_tables
                 .push(RejectedRuntimeFunction { function, reason });
@@ -268,6 +270,94 @@ fn chained_parent(data: &[u8], rf: RuntimeFunction) -> Option<(u32, u32, u32)> {
         rdu32(data, chain_off),
         rdu32(data, chain_off + 4),
         rdu32(data, chain_off + 8),
+    ))
+}
+
+/// True when the 4-byte cell at `va` is an image-relative RVA that lands in an
+/// executable block (a candidate absolute-RVA jump-table cell).
+pub(crate) fn is_code_rva_cell(prog: &Program, va: u64) -> bool {
+    let Some(b) = prog.read_va(va, 4) else {
+        return false;
+    };
+    if b.len() < 4 {
+        return false;
+    }
+    let rva = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64;
+    if rva == 0 {
+        return false;
+    }
+    let target = prog.image_base.wrapping_add(rva);
+    prog.blocks
+        .iter()
+        .any(|blk| blk.executable && target >= blk.va && target < blk.va.saturating_add(blk.size))
+}
+
+/// True when `va` holds a code-RVA cell whose target is within `NEAR` bytes of
+/// `anchor` (real jump-table targets sit in the same function; random code bytes
+/// that merely look like small RVAs do not).
+const NEAR_CELL_SPAN: u64 = 0x4_0000;
+
+pub(crate) fn is_near_code_rva_cell(prog: &Program, va: u64, anchor: u64) -> bool {
+    if !is_code_rva_cell(prog, va) {
+        return false;
+    }
+    let Some(b) = prog.read_va(va, 4) else {
+        return false;
+    };
+    let target = prog
+        .image_base
+        .wrapping_add(u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as u64);
+    target.abs_diff(anchor) <= NEAR_CELL_SPAN
+}
+
+/// Length in bytes of the run of near code-RVA cells starting at `va`
+/// (any alignment), never extending past `limit`.
+pub(crate) fn near_code_rva_cell_run(prog: &Program, va: u64, limit: u64) -> u64 {
+    let mut p = va;
+    while p + 4 <= limit && is_near_code_rva_cell(prog, p, va) {
+        p += 4;
+    }
+    p - va
+}
+
+/// A runtime-function row whose whole range is jump-table data: it starts with
+/// at least two code-RVA cells and every remaining byte is either another
+/// code-RVA cell (4-aligned), a small index byte (< 0x20) or padding
+/// (0x90/0xCC). Real code never satisfies this (no x86 prologue consists of
+/// RVA cells followed only by control bytes), so the row is data, not a function.
+fn structural_jump_table_row(prog: &Program, rf: RuntimeFunction) -> Option<String> {
+    let (b, e) = (rf.begin_va, rf.end_va);
+    if b % 4 != 0 || e <= b || e - b < 8 || e - b > 64 * 1024 {
+        return None;
+    }
+    if !(is_near_code_rva_cell(prog, b, b) && is_near_code_rva_cell(prog, b + 4, b)) {
+        return None;
+    }
+    let bytes = prog.read_va(b, (e - b) as usize)?;
+    if bytes.len() != (e - b) as usize {
+        return None;
+    }
+    let mut p = b;
+    let mut cells = 0usize;
+    while p < e {
+        if p % 4 == 0 && p + 4 <= e && is_near_code_rva_cell(prog, p, b) {
+            p += 4;
+            cells += 1;
+            continue;
+        }
+        let x = bytes[(p - b) as usize];
+        if x < 0x20 || x == 0xCC || x == 0x90 {
+            p += 1;
+            continue;
+        }
+        return None;
+    }
+    // Short rows keep the stricter dispatch-proof path (conservative).
+    if cells < 8 {
+        return None;
+    }
+    Some(format!(
+        "structural jump-table data row: {cells} code-RVA cells plus index/padding bytes cover the whole range"
     ))
 }
 
@@ -946,6 +1036,48 @@ fn rdu32(data: &[u8], off: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    fn row_prog(bytes: Vec<u8>) -> (Program, RuntimeFunction) {
+        let mut prog = Program::new("row".into(), "PE32+");
+        prog.image_base = 0x1_4000_0000;
+        let va = 0x1_4000_1000u64;
+        let len = bytes.len() as u64;
+        prog.blocks.push(crate::program::MemoryBlock {
+            name: ".text".into(),
+            va,
+            size: len,
+            bytes,
+            readable: true,
+            writable: false,
+            executable: true,
+        });
+        let rf = RuntimeFunction {
+            begin_rva: 0x1000,
+            end_rva: 0x1000 + len as u32,
+            unwind_rva: 0,
+            begin_va: va,
+            end_va: va + len,
+            chained: false,
+            unwind_issue: None,
+        };
+        (prog, rf)
+    }
+
+    #[test]
+    fn structural_table_row_is_data_but_real_code_is_not() {
+        let mut t = Vec::new();
+        for rva in [0x1000u32, 0x1008, 0x1004, 0x1008, 0x1000, 0x1004, 0x1008, 0x1004] {
+            t.extend_from_slice(&rva.to_le_bytes());
+        }
+        t.extend_from_slice(&[0x00, 0x01, 0x02, 0x01, 0x0f, 0x1f, 0x00, 0xcc]);
+        t.extend_from_slice(&0x1004u32.to_le_bytes());
+        let (prog, rf) = row_prog(t);
+        assert!(structural_jump_table_row(&prog, rf).is_some());
+
+        let code = vec![0x40, 0x53, 0x48, 0x83, 0xec, 0x20, 0x33, 0xc0, 0x48, 0x83, 0xc4, 0x20, 0x5b, 0xc3, 0xcc, 0xcc];
+        let (prog, rf) = row_prog(code);
+        assert!(structural_jump_table_row(&prog, rf).is_none());
+    }
+
     use super::*;
     use crate::program::MemoryBlock;
 

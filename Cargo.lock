@@ -1434,6 +1434,7 @@ dependencies = [
  "ghidrust-unity-inventory",
  "serde",
  "serde_json",
+ "tempfile",
  "winres",
 ]
 

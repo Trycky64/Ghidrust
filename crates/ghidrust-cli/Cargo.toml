@@ -37,6 +37,7 @@ ghidrust-net-capture = { workspace = true }
 ghidrust-net-flow = { workspace = true }
 ghidrust-net-rules = { workspace = true }
 ghidrust-net-schema = { workspace = true }
+tempfile = "3"
 serde_json = "1"
 
 [target.'cfg(windows)'.build-dependencies]
