@@ -369,36 +369,11 @@ fn run_kernel_gpu(
     image_end: u64,
     wall0: Instant,
 ) -> Result<GpuRunBackend, String> {
-    use pollster::block_on;
     use wgpu::util::DeviceExt;
 
     let setup0 = Instant::now();
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        compatible_surface: None,
-        force_fallback_adapter: false,
-    }))
-    .ok_or_else(|| "no wgpu adapter".to_string())?;
-    let info = adapter.get_info();
-    let device_name = format!("{} ({:?})", info.name, info.backend);
-    let mut limits = adapter.limits();
-    limits.max_storage_buffers_per_shader_stage =
-        limits.max_storage_buffers_per_shader_stage.max(8);
-    let (device, queue) = block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("ghidrust-analyzer-gpu"),
-            required_features: wgpu::Features::empty(),
-            required_limits: limits,
-            memory_hints: Default::default(),
-        },
-        None,
-    ))
-    .map_err(|e| format!("device: {e}"))?;
-
-    device.on_uncaptured_error(Box::new(|err| {
-        eprintln!("ghidrust analyzer GPU uncaptured: {err}");
-    }));
+    let ctx = crate::gpu_ctx::shared()?;
+    let (device, queue, device_name) = (&ctx.device, &ctx.queue, ctx.device_name.clone());
 
     let mut hay_pad = hay.to_vec();
     while hay_pad.len() % 4 != 0 {

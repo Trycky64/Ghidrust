@@ -15,6 +15,8 @@ pub mod elf;
 pub mod error;
 pub mod function_flow;
 pub mod gpu_analyzers;
+#[cfg(feature = "gpu")]
+pub(crate) mod gpu_ctx;
 pub mod imports;
 pub mod inflate;
 pub mod inventory;

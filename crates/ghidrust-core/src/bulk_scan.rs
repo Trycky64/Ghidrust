@@ -417,40 +417,10 @@ fn scan_printable_runs_parallel_workitems(
 #[cfg(feature = "gpu")]
 fn try_gpu_printable_runs(hay: &[u8], min_len: usize) -> Result<(Vec<BulkHit>, String), String> {
     // Real wgpu path; failures bubble as fallback reason (never panic into GUI).
-    use pollster::block_on;
     use wgpu::util::DeviceExt;
 
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-    let adapter = block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-        power_preference: wgpu::PowerPreference::HighPerformance,
-        compatible_surface: None,
-        force_fallback_adapter: false,
-    }))
-    .ok_or_else(|| "no wgpu adapter".to_string())?;
-
-    let info = adapter.get_info();
-    let device_name = format!("{} ({:?})", info.name, info.backend);
-
-    // Prefer adapter limits (includes max_compute_workgroups_per_dimension).
-    let mut limits = adapter.limits();
-    limits.max_storage_buffers_per_shader_stage =
-        limits.max_storage_buffers_per_shader_stage.max(4);
-
-    let (device, queue) = block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("ghidrust-bulk"),
-            required_features: wgpu::Features::empty(),
-            required_limits: limits.clone(),
-            memory_hints: Default::default(),
-        },
-        None,
-    ))
-    .map_err(|e| format!("request_device: {e}"))?;
-
-    // Soften uncaptured validation errors into logged fallbacks (wgpu default panics).
-    device.on_uncaptured_error(Box::new(|err| {
-        eprintln!("ghidrust bulk GPU uncaptured: {err}");
-    }));
+    let ctx = crate::gpu_ctx::shared()?;
+    let (device, queue, device_name) = (&ctx.device, &ctx.queue, ctx.device_name.clone());
 
     // Mark kernel: out[i] = 1 if printable. `base_inv` enables multi-dispatch chunking
     // when total workgroups > max_compute_workgroups_per_dimension (WebGPU 65535).
