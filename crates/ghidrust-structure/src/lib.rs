@@ -362,6 +362,141 @@ pub struct StructureReport {
     /// Set when the configured per-function budget forced the lossless CFG
     /// fallback. A fallback is complete, but less structured.
     pub unstructured_fallback: bool,
+    /// Why the fallback was taken, plus CFG shape measurements. `Some` iff
+    /// `unstructured_fallback` is true.
+    #[serde(default)]
+    pub fallback: Option<FallbackInfo>,
+}
+
+/// Which bound forced the lossless CFG fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FallbackReason {
+    /// CFG has more blocks than the region budget; analyses were skipped.
+    BlockLimit,
+    /// Construction steps reached the budget (`max_region_nodes`).
+    CostBudget,
+    /// Region nesting exceeded `MAX_STRUCTURE_DEPTH`.
+    DepthCap,
+}
+
+/// Measurements describing why a function fell back and what shape it has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FallbackInfo {
+    pub reason: FallbackReason,
+    pub blocks: usize,
+    pub edges: usize,
+    pub loops: usize,
+    /// Loops whose body has more than one distinct exit target.
+    pub multi_exit_loops: usize,
+    /// Retreating DFS edges whose target does not dominate the source.
+    pub irreducible_edges: usize,
+    /// Blocks with more than two successors or ending in an indirect branch.
+    pub switch_like_blocks: usize,
+    pub max_depth: usize,
+    pub cost: usize,
+    pub cost_cap: usize,
+    pub depth_cap: usize,
+}
+
+impl FallbackInfo {
+    /// Compact `key=value` form for JSONL.
+    pub fn summary(&self) -> String {
+        format!(
+            "reason={:?} blocks={} edges={} loops={} multi_exit_loops={} irreducible_edges={} switch_like={} max_depth={} cost={}/{} depth_cap={}",
+            self.reason,
+            self.blocks,
+            self.edges,
+            self.loops,
+            self.multi_exit_loops,
+            self.irreducible_edges,
+            self.switch_like_blocks,
+            self.max_depth,
+            self.cost,
+            self.cost_cap,
+            self.depth_cap
+        )
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fallback_info(
+    cfg: &Cfg,
+    ssa: &SsaFunction,
+    reason: FallbackReason,
+    loops: &[NaturalLoop],
+    dom: &[u32],
+    max_depth: usize,
+    cost: usize,
+    cost_cap: usize,
+) -> FallbackInfo {
+    let n = cfg.blocks.len();
+    let edges = cfg.blocks.iter().map(|b| b.successors.len()).sum();
+    let switch_like_blocks = (0..n)
+        .filter(|&b| {
+            cfg.blocks[b].successors.len() > 2
+                || ssa
+                    .blocks
+                    .get(b)
+                    .and_then(|x| x.ops.last())
+                    .is_some_and(|o| o.opcode == OpCode::BranchInd)
+        })
+        .count();
+    let multi_exit_loops = loops
+        .iter()
+        .filter(|l| {
+            let mut exits = BTreeSet::new();
+            for &b in &l.body {
+                for &s in &cfg.blocks[b as usize].successors {
+                    if !l.body.contains(&s) {
+                        exits.insert(s);
+                    }
+                }
+            }
+            exits.len() > 1
+        })
+        .count();
+    // Iterative DFS classifying retreating edges.
+    let mut irreducible_edges = 0usize;
+    if !dom.is_empty() {
+        let mut state = vec![0u8; n]; // 0 new, 1 on stack, 2 done
+        let mut stack: Vec<(u32, usize)> = vec![(ENTRY_BLOCK, 0)];
+        state[ENTRY_BLOCK as usize] = 1;
+        while let Some(top) = stack.last_mut() {
+            let b = top.0;
+            let succs = &cfg.blocks[b as usize].successors;
+            if top.1 < succs.len() {
+                let s = succs[top.1];
+                top.1 += 1;
+                if (s as usize) >= n {
+                    continue;
+                }
+                match state[s as usize] {
+                    0 => {
+                        state[s as usize] = 1;
+                        stack.push((s, 0));
+                    }
+                    1 if !dominates(dom, s, b) => irreducible_edges += 1,
+                    _ => {}
+                }
+            } else {
+                state[b as usize] = 2;
+                stack.pop();
+            }
+        }
+    }
+    FallbackInfo {
+        reason,
+        blocks: n,
+        edges,
+        loops: loops.len(),
+        multi_exit_loops,
+        irreducible_edges,
+        switch_like_blocks,
+        max_depth,
+        cost,
+        cost_cap,
+        depth_cap: MAX_STRUCTURE_DEPTH,
+    }
 }
 
 /// A single natural loop: `header → … → latch → header`, plus all body
@@ -410,6 +545,7 @@ pub fn structure_function_with_budget(
             post_dominators: Vec::new(),
             construction_cost: 0,
             unstructured_fallback: false,
+            fallback: None,
         };
     }
     // Avoid running loop/post-dominator analyses whose work can exceed the
@@ -422,6 +558,16 @@ pub fn structure_function_with_budget(
             post_dominators: vec![u32::MAX; n],
             construction_cost: 0,
             unstructured_fallback: true,
+            fallback: Some(fallback_info(
+                cfg,
+                ssa,
+                FallbackReason::BlockLimit,
+                &[],
+                &[],
+                0,
+                0,
+                max_region_nodes,
+            )),
         };
     }
     let dom = cfg.dominators();
@@ -436,22 +582,19 @@ pub fn structure_function_with_budget(
         loops: &loops,
         switches: &switch_targets,
         loop_stack: Vec::new(),
+        in_switch: 0,
         construction_cost: 0,
         max_region_nodes,
         exceeded_budget: false,
+        exceeded_reason: None,
+        max_depth_seen: 0,
     };
     let mut visited: HashSet<u32> = HashSet::new();
-    let raw = if ctx.exceeded_budget {
-        Region::Seq(Vec::new())
-    } else {
-        ctx.build_region_from(ENTRY_BLOCK, None, &mut visited, 0)
-    };
-    let (raw, unstructured_fallback) = if ctx.exceeded_budget {
-        (unstructured_cfg(cfg), true)
-    } else {
-        // The depth fallback intentionally leaves an edge as `Goto`. Keep a
-        // concrete region for every otherwise-unemitted block reachable from
-        // entry, so the emitter can provide a body and label for each target.
+    let mut raw = ctx.build_region_from(ENTRY_BLOCK, None, &mut visited, 0);
+    // Blocks the structured walk did not emit (e.g. extra switch successors,
+    // exits of multi-exit loops) are built as additional structured roots so
+    // every reachable block keeps its body, label and outgoing edges.
+    if !ctx.exceeded_budget {
         let mut reachable = BTreeSet::new();
         let mut pending = VecDeque::from([ENTRY_BLOCK]);
         while let Some(block) = pending.pop_front() {
@@ -459,22 +602,30 @@ pub fn structure_function_with_budget(
                 continue;
             }
             if let Some(cfg_block) = cfg.blocks.get(block as usize) {
-                pending.extend(cfg_block.successors.iter().copied());
+                pending.extend(
+                    cfg_block
+                        .successors
+                        .iter()
+                        .copied()
+                        .filter(|s| (*s as usize) < n),
+                );
             }
         }
-        let mut fallback_blocks = Vec::new();
+        let mut extra = Vec::new();
         for block in reachable {
-            if visited.insert(block) {
-                fallback_blocks.push(Region::Block(block));
+            if !visited.contains(&block) {
+                extra.push(ctx.build_region_from(block, None, &mut visited, 0));
             }
         }
-        let raw = if fallback_blocks.is_empty() {
-            raw
-        } else {
+        if !extra.is_empty() {
             let mut regions = vec![raw];
-            regions.extend(fallback_blocks);
-            Region::Seq(regions)
-        };
+            regions.extend(extra);
+            raw = Region::Seq(regions);
+        }
+    }
+    let (raw, unstructured_fallback) = if ctx.exceeded_budget {
+        (unstructured_cfg(cfg), true)
+    } else {
         (raw, false)
     };
     let flattened = flatten_short_circuit(raw, ssa);
@@ -482,6 +633,20 @@ pub fn structure_function_with_budget(
     // target leaf is a Return region (early-exit polish).
     let polished = promote_early_returns(flattened, ssa);
     let construction_cost = ctx.construction_cost;
+    let fallback = if unstructured_fallback {
+        Some(fallback_info(
+            cfg,
+            ssa,
+            ctx.exceeded_reason.unwrap_or(FallbackReason::CostBudget),
+            &loops,
+            &dom,
+            ctx.max_depth_seen,
+            construction_cost,
+            max_region_nodes,
+        ))
+    } else {
+        None
+    };
     drop(ctx);
     StructureReport {
         region: polished,
@@ -489,6 +654,7 @@ pub fn structure_function_with_budget(
         post_dominators: pdom,
         construction_cost,
         unstructured_fallback,
+        fallback,
     }
 }
 
@@ -745,14 +911,23 @@ struct StructCtx<'a> {
     /// `continue;` instead of goto when they hit the loop's canonical exit
     /// or its header. The innermost loop is at the top of the stack.
     loop_stack: Vec<LoopFrame>,
+    /// Number of enclosing `switch` case bodies; `break;` inside one would
+    /// leave the switch rather than the loop, so loop terminators are only
+    /// synthesised when this matches the innermost loop frame.
+    in_switch: usize,
     construction_cost: usize,
     max_region_nodes: usize,
     exceeded_budget: bool,
+    exceeded_reason: Option<FallbackReason>,
+    max_depth_seen: usize,
 }
 
 #[derive(Debug, Clone)]
 struct LoopFrame {
     header: u32,
+    /// Union of the bodies of every natural loop sharing this header.
+    body: BTreeSet<u32>,
+    switch_level: usize,
     /// Canonical exit block for this loop (first successor of any body
     /// block that leaves the loop). `None` means the loop has no natural
     /// exit successor and `Break` won't be synthesised.
@@ -780,8 +955,10 @@ impl<'a> StructCtx<'a> {
         if self.exceeded_budget {
             return Region::Goto(start);
         }
+        self.max_depth_seen = self.max_depth_seen.max(depth);
         if depth > MAX_STRUCTURE_DEPTH {
             self.exceeded_budget = true;
+            self.exceeded_reason.get_or_insert(FallbackReason::DepthCap);
             return Region::Goto(start);
         }
         let mut seq: Vec<Region> = Vec::new();
@@ -789,6 +966,16 @@ impl<'a> StructCtx<'a> {
         while let Some(b) = cur {
             if Some(b) == stop_at {
                 break;
+            }
+            // A block outside the innermost enclosing loop must not be built
+            // inside that loop's body: it belongs after the loop (or is
+            // reached by an explicit break/goto). Confining the body keeps
+            // tails from being duplicated into every enclosing loop.
+            if let Some(frame) = self.loop_stack.last() {
+                if !frame.body.contains(&b) {
+                    seq.push(self.loop_terminator_for(b));
+                    break;
+                }
             }
             if !visited.insert(b) {
                 // Already emitted somewhere else. Prefer break/continue
@@ -800,6 +987,7 @@ impl<'a> StructCtx<'a> {
             }
             if self.construction_cost >= self.max_region_nodes {
                 self.exceeded_budget = true;
+                self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
                 return collapse_seq(seq);
             }
             self.construction_cost += 1;
@@ -821,12 +1009,14 @@ impl<'a> StructCtx<'a> {
                         .filter(|p| *p != u32::MAX && *p != b)
                 });
                 let mut cases: Vec<SwitchCase> = Vec::new();
+                self.in_switch += 1;
                 for (sel, tgt) in &sw.cases {
                     if self.exceeded_budget {
                         break;
                     }
                     if self.construction_cost >= self.max_region_nodes {
                         self.exceeded_budget = true;
+                        self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
                         break;
                     }
                     self.construction_cost += 1;
@@ -854,6 +1044,7 @@ impl<'a> StructCtx<'a> {
                         Box::new(r)
                     }
                 });
+                self.in_switch -= 1;
                 seq.push(Region::Switch {
                     header: b,
                     cases,
@@ -879,6 +1070,7 @@ impl<'a> StructCtx<'a> {
                 let join = self.if_join(then_id, else_id, stop_at);
                 if self.construction_cost >= self.max_region_nodes {
                     self.exceeded_budget = true;
+                    self.exceeded_reason.get_or_insert(FallbackReason::CostBudget);
                     return collapse_seq(seq);
                 }
                 self.construction_cost += 1;
@@ -896,14 +1088,17 @@ impl<'a> StructCtx<'a> {
                         )))
                     }
                 } else {
-                    // No shared join — emit both branches. Depth limit
-                    // prevents unbounded expansion.
-                    Some(Box::new(self.build_region_from(
-                        else_id,
-                        None,
-                        visited,
-                        depth + 1,
-                    )))
+                    // No shared join: the then-branch (built with no stop
+                    // block) can only end in a terminator, so the else path
+                    // is equivalent to the code following `if (c) { then }`.
+                    // Continue it in this sequence instead of nesting, so
+                    // else-if / early-return chains cost no extra depth.
+                    seq.push(Region::IfThen {
+                        header: b,
+                        then_branch,
+                    });
+                    cur = Some(else_id);
+                    continue;
                 };
                 seq.push(match else_branch {
                     Some(else_branch) => Region::IfThenElse {
@@ -956,12 +1151,14 @@ impl<'a> StructCtx<'a> {
     /// gotos out of arms that would otherwise re-emit the same trivial
     /// return), and fall back to `Goto` otherwise.
     fn loop_terminator_for(&self, target: u32) -> Region {
-        for frame in self.loop_stack.iter().rev() {
-            if frame.header == target {
-                return Region::Continue;
-            }
-            if frame.exit == Some(target) {
-                return Region::Break;
+        if let Some(frame) = self.loop_stack.last() {
+            if frame.switch_level == self.in_switch {
+                if frame.header == target {
+                    return Region::Continue;
+                }
+                if frame.exit == Some(target) {
+                    return Region::Break;
+                }
             }
         }
         if self.is_trivial_return_block(target) {
@@ -1015,6 +1212,9 @@ impl<'a> StructCtx<'a> {
     /// natural fall-through.
     fn loop_exit_terminator(&self, succ: u32) -> Option<Region> {
         let frame = self.loop_stack.last()?;
+        if frame.switch_level != self.in_switch {
+            return None;
+        }
         if frame.exit == Some(succ) {
             Some(Region::Break)
         } else if frame.header == succ {
@@ -1053,9 +1253,12 @@ impl<'a> StructCtx<'a> {
 
         // Push a loop frame so descendant regions can emit `break;` /
         // `continue;` for edges that hit the exit / header.
+        let union_body = self.loop_body_union(l.header);
         let exit = self.loop_exit(l);
         self.loop_stack.push(LoopFrame {
             header: l.header,
+            body: union_body,
+            switch_level: self.in_switch,
             exit,
         });
 
@@ -1072,10 +1275,10 @@ impl<'a> StructCtx<'a> {
 
         // Restore the outer visited set + record the whole loop body.
         *visited = outer_visited;
-        for b in &l.body {
-            visited.insert(*b);
-        }
-        visited.insert(l.latch);
+        // Only blocks the body walk actually emitted count as visited; any
+        // other body block is picked up by the caller's unvisited-root pass
+        // instead of being silently dropped.
+        visited.extend(inner_visited.iter().copied());
         visited.insert(l.header);
 
         if header_cbr {
@@ -1100,14 +1303,32 @@ impl<'a> StructCtx<'a> {
     /// Compute the exit block for a natural loop — the first successor of a
     /// body block that isn't in the loop body.
     fn loop_exit(&self, l: &NaturalLoop) -> Option<u32> {
-        for &b in &l.body {
+        // Canonical exit = the outside target with the most edges from the
+        // body (ties: lowest block id, i.e. the layout-order successor), so
+        // the most common leave edge becomes `break;` and the rest `goto`.
+        let body = self.loop_body_union(l.header);
+        let mut counts: BTreeMap<u32, usize> = BTreeMap::new();
+        for &b in &body {
             for &s in &self.cfg.blocks[b as usize].successors {
-                if !l.body.contains(&s) {
-                    return Some(s);
+                if !body.contains(&s) && (s as usize) < self.cfg.blocks.len() {
+                    *counts.entry(s).or_insert(0) += 1;
                 }
             }
         }
-        None
+        counts
+            .into_iter()
+            .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(&a.0)))
+            .map(|(t, _)| t)
+    }
+
+    /// Union of the bodies of all natural loops that share `header`
+    /// (one loop is reported per back edge).
+    fn loop_body_union(&self, header: u32) -> BTreeSet<u32> {
+        let mut body = BTreeSet::new();
+        for l in self.loops.iter().filter(|l| l.header == header) {
+            body.extend(l.body.iter().copied());
+        }
+        body
     }
 
     /// Pick the join point for an if header. Falls back to the immediate

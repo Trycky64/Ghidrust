@@ -87,6 +87,8 @@ pub struct FunctionOutcome {
     /// Construction steps charged against the per-function structuring budget.
     #[serde(default)]
     pub region_construction_cost: usize,
+    /// Fallback reason and CFG shape measurements (fallback functions only).
+    pub fallback_detail: Option<String>,
     pub insn_count: usize,
     pub decompile_us: u128,
     pub goto_count: usize,
@@ -1071,6 +1073,7 @@ fn worker_loop(
                                 structure_fallback: false,
                                 region_count: 0,
                                 region_construction_cost: 0,
+                                fallback_detail: None,
                                 insn_count: 0,
                                 decompile_us: start.elapsed().as_micros(),
                                 goto_count: 0,
@@ -1180,6 +1183,7 @@ fn worker_loop(
                     structure_fallback: false,
                     region_count: 0,
                     region_construction_cost: 0,
+                    fallback_detail: None,
                     insn_count: 0,
                     decompile_us: start.elapsed().as_micros(),
                     goto_count: 0,

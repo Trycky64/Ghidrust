@@ -45,6 +45,8 @@ pub struct WorkerResponse {
     pub region_count: usize,
     #[serde(default)]
     pub region_construction_cost: usize,
+    #[serde(default)]
+    pub fallback_detail: Option<String>,
     pub decompile_us: u128,
     pub goto_count: usize,
     pub leaf_count: usize,
@@ -67,6 +69,7 @@ impl WorkerResponse {
             structure_fallback: self.structure_fallback,
             region_count: self.region_count,
             region_construction_cost: self.region_construction_cost,
+            fallback_detail: self.fallback_detail,
             insn_count,
             decompile_us: self.decompile_us,
             goto_count: self.goto_count,
@@ -167,6 +170,23 @@ fn run_stdio_worker_inner() -> Result<(), String> {
                     structure_fallback: stage1.structure.unstructured_fallback,
                     region_count: stage1.structure.region.block_count(),
                     region_construction_cost: stage1.structure.construction_cost,
+                    fallback_detail: stage1
+                        .structure
+                        .fallback
+                        .as_ref()
+                        .map(|f| {
+                            let mut d = f.summary();
+                            if let Some(c) = &stage1.fallback_check {
+                                d.push(' ');
+                                d.push_str(&c.summary());
+                            }
+                            d
+                        })
+                        .or_else(|| {
+                            (stage1.unrendered_reachable > 0).then(|| {
+                                format!("unrendered_reachable={}", stage1.unrendered_reachable)
+                            })
+                        }),
                     decompile_us: start.elapsed().as_micros(),
                     goto_count: ghidrust_structure::goto_count(&stage1.structure.region),
                     leaf_count: ghidrust_structure::region_leaf_count(&stage1.structure.region),
@@ -182,6 +202,7 @@ fn run_stdio_worker_inner() -> Result<(), String> {
                 structure_fallback: false,
                 region_count: 0,
                 region_construction_cost: 0,
+                fallback_detail: None,
                 decompile_us: start.elapsed().as_micros(),
                 goto_count: 0,
                 leaf_count: 0,
@@ -230,6 +251,7 @@ mod tests {
             structure_fallback: false,
             region_count: 0,
             region_construction_cost: 0,
+            fallback_detail: None,
             decompile_us: 3,
             goto_count: 0,
             leaf_count: 0,

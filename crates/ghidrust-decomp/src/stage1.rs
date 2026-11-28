@@ -41,6 +41,43 @@ pub struct Stage1Result {
     pub folded_temps: u32,
     /// R5: emit-time token stream (kind + optional VA) for GUI navigation.
     pub tokens: Vec<EmitToken>,
+    /// Present iff the structurer fell back to the unstructured CFG listing:
+    /// result of checking the emitted text against the SSA/CFG.
+    pub fallback_check: Option<FallbackCheck>,
+    /// CFG-reachable blocks whose body was never rendered (should be 0).
+    pub unrendered_reachable: usize,
+}
+
+/// Result of [`verify_unstructured_text`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FallbackCheck {
+    pub ok: bool,
+    /// Reachable blocks the CFG has / blocks found with a label in the text.
+    pub cfg_blocks: usize,
+    pub text_blocks: usize,
+    /// CFG edges expected / edges found in the text.
+    pub cfg_edges: usize,
+    pub text_edges: usize,
+    pub error: Option<String>,
+}
+
+impl FallbackCheck {
+    pub fn summary(&self) -> String {
+        match &self.error {
+            None => format!(
+                "check=ok blocks={}/{} edges={}/{}",
+                self.text_blocks, self.cfg_blocks, self.text_edges, self.cfg_edges
+            ),
+            Some(e) => format!(
+                "check=FAILED blocks={}/{} edges={}/{} error={}",
+                self.text_blocks,
+                self.cfg_blocks,
+                self.text_edges,
+                self.cfg_edges,
+                e.replace('\n', " ")
+            ),
+        }
+    }
 }
 
 /// Compute a full Stage-1 rendering for a block-partitioned function.
@@ -91,6 +128,41 @@ pub fn emit_stage1_full(
     hints: &StructureHints,
     emit_hints: &EmitHints,
 ) -> Stage1Result {
+    emit_stage1_full_budget(
+        name,
+        entry,
+        blocks,
+        insns,
+        conv,
+        hints,
+        emit_hints,
+        structure_budget_from_env().unwrap_or(ghidrust_structure::DEFAULT_MAX_REGION_NODES),
+    )
+}
+
+/// Diagnostic override of the per-function structuring budget
+/// (`GHIDRUST_STRUCTURE_MAX_REGION_NODES=<n>`), used to force the lossless
+/// fallback on real binaries so the fallback checker can be exercised.
+/// Unset or unparsable = the default budget.
+fn structure_budget_from_env() -> Option<usize> {
+    std::env::var("GHIDRUST_STRUCTURE_MAX_REGION_NODES")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+}
+
+/// [`emit_stage1_full`] with an explicit structuring budget (a budget of 0
+/// forces the unstructured CFG fallback; used by tests and diagnostics).
+#[allow(clippy::too_many_arguments)]
+pub fn emit_stage1_full_budget(
+    name: &str,
+    entry: u64,
+    blocks: &[BasicBlock],
+    insns: &[Instruction],
+    conv: CallConv,
+    hints: &StructureHints,
+    emit_hints: &EmitHints,
+    max_region_nodes: usize,
+) -> Stage1Result {
     let seq: IrSequence = lift_instructions(insns);
     let region_end = insns
         .last()
@@ -114,7 +186,7 @@ pub fn emit_stage1_full(
     let _ = copy_propagate(&mut ssa);
     let _ = const_fold(&mut ssa);
     let _ = dead_code_eliminate(&mut ssa);
-    let structure = structure_function_with_hints(&cfg, &ssa, hints);
+    let structure = ghidrust_structure::structure_function_with_budget(&cfg, &ssa, hints, max_region_nodes);
     let mut types = recover_with_name(&ssa, conv, name);
     // R2/R6: rename first param to `this` when requested.
     if emit_hints.method_this {
@@ -129,7 +201,7 @@ pub fn emit_stage1_full(
     let coverage = lift_coverage(&seq, insns.len());
     let fold = FoldPlan::build(&ssa);
 
-    let (text, tokens) = render_function(
+    let (text, tokens, fallback_check, unrendered_reachable) = render_function(
         name, entry, blocks, &ssa, &structure, &types, coverage, &fold, emit_hints,
     );
 
@@ -141,6 +213,8 @@ pub fn emit_stage1_full(
         coverage,
         folded_temps: fold.folded_temps,
         tokens,
+        fallback_check,
+        unrendered_reachable,
     }
 }
 
@@ -154,7 +228,7 @@ fn render_function(
     cov: LiftCoverage,
     fold: &FoldPlan,
     emit_hints: &EmitHints,
-) -> (String, Vec<EmitToken>) {
+) -> (String, Vec<EmitToken>, Option<FallbackCheck>, usize) {
     let mut out = String::new();
     let mut sink = TokenSink::default();
     let hdr = format!("// Ghidrust Stage-1 SSA-C emit — function {name} at {entry:#x}\n");
@@ -254,11 +328,149 @@ fn render_function(
         sink: &mut sink,
         rendered_blocks: HashSet::new(),
     };
+    let body_start = out.len();
     render_region_iter(&structure.region, 1, &mut ctx, &mut out);
+    let check = structure.unstructured_fallback.then(|| {
+        verify_unstructured_text(ssa, types, fold, emit_hints, &out[body_start..])
+    });
 
+    let unrendered = {
+        let rendered = &ctx.rendered_blocks;
+        let n = ssa.blocks.len();
+        let mut seen = HashSet::new();
+        let mut work = vec![ssa.entry];
+        let mut missing = 0usize;
+        while let Some(b) = work.pop() {
+            if (b as usize) >= n || !seen.insert(b) {
+                continue;
+            }
+            if !rendered.contains(&b) {
+                missing += 1;
+            }
+            work.extend(ssa.blocks[b as usize].successors.iter().copied());
+        }
+        missing
+    };
     out.push_str("}\n");
     sink.text("}\n");
-    (out, sink.tokens)
+    (out, sink.tokens, check, unrendered)
+}
+
+/// Check that the text emitted for a `Region::Unstructured` fallback keeps
+/// every CFG-reachable block exactly once, with the block's canonical body
+/// (re-rendered independently, op by op) and every outgoing CFG edge in the
+/// recorded order. The expectation comes from the SSA block successors, not
+/// from the region, so a dropped block or edge in the region is caught too.
+pub fn verify_unstructured_text(
+    ssa: &SsaFunction,
+    types: &TypeRecovery,
+    fold: &FoldPlan,
+    emit_hints: &EmitHints,
+    text: &str,
+) -> FallbackCheck {
+    let n = ssa.blocks.len();
+    let succs_of = |b: u32| -> Vec<u32> {
+        ssa.block(b)
+            .map(|x| x.successors.iter().copied().filter(|s| (*s as usize) < n).collect())
+            .unwrap_or_default()
+    };
+    let mut reach: Vec<u32> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut work = vec![ssa.entry];
+    while let Some(b) = work.pop() {
+        if (b as usize) >= n || !seen.insert(b) {
+            continue;
+        }
+        reach.push(b);
+        work.extend(succs_of(b));
+    }
+    reach.sort_unstable();
+    let cfg_edges: usize = reach.iter().map(|b| succs_of(*b).len()).sum();
+    let mut chk = FallbackCheck {
+        ok: false,
+        cfg_blocks: reach.len(),
+        text_blocks: 0,
+        cfg_edges,
+        text_edges: 0,
+        error: None,
+    };
+    // Split into per-block segments at `block_N:` labels.
+    let mut segs: Vec<(u32, Vec<&str>)> = Vec::new();
+    for line in text.lines() {
+        let t = line.trim();
+        if let Some(id) = t
+            .strip_prefix("block_")
+            .and_then(|r| r.strip_suffix(':'))
+            .and_then(|r| r.parse::<u32>().ok())
+        {
+            segs.push((id, Vec::new()));
+        } else if let Some(last) = segs.last_mut() {
+            last.1.push(line);
+        } else if !t.is_empty() {
+            chk.error = Some(format!("text before first label: {t}"));
+            return chk;
+        }
+    }
+    chk.text_blocks = segs.len();
+    let mut labels: Vec<u32> = segs.iter().map(|s| s.0).collect();
+    labels.sort_unstable();
+    if labels != reach {
+        let lset: HashSet<u32> = labels.iter().copied().collect();
+        let missing: Vec<u32> = reach.iter().copied().filter(|b| !lset.contains(b)).collect();
+        chk.error = Some(format!(
+            "label set differs from reachable set (missing {missing:?}, labels {} vs reachable {})",
+            labels.len(),
+            reach.len()
+        ));
+        return chk;
+    }
+    fn block_ids(line: &str) -> Vec<u32> {
+        let start = line
+            .rfind("destinations:")
+            .or_else(|| line.find("goto block_"))
+            .unwrap_or(line.len());
+        let mut out = Vec::new();
+        let mut rest = &line[start..];
+        while let Some(i) = rest.find("block_") {
+            rest = &rest[i + 6..];
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(v) = digits.parse::<u32>() {
+                out.push(v);
+            }
+        }
+        out
+    }
+    for (id, lines) in &segs {
+        // Canonical body: same renderer, fresh state, label pre-marked.
+        let mut sink = TokenSink::default();
+        let mut c = RenderCtx {
+            ssa,
+            types,
+            fold,
+            emit_hints,
+            sink: &mut sink,
+            rendered_blocks: HashSet::from([*id]),
+        };
+        let mut want = String::new();
+        render_block_body(*id, 1, &mut c, &mut want, true);
+        let want_lines: Vec<&str> = want.lines().collect();
+        if lines.len() < want_lines.len() || lines[..want_lines.len()] != want_lines[..] {
+            chk.error = Some(format!("block_{id}: body differs from canonical SSA body"));
+            return chk;
+        }
+        let edge_lines = &lines[want_lines.len()..];
+        let got: Vec<u32> = edge_lines.iter().flat_map(|l| block_ids(l)).collect();
+        let want_edges = succs_of(*id);
+        chk.text_edges += got.len();
+        if got != want_edges {
+            chk.error = Some(format!(
+                "block_{id}: text edges {got:?} != CFG successors {want_edges:?}"
+            ));
+            return chk;
+        }
+    }
+    chk.ok = true;
+    chk
 }
 
 struct RenderCtx<'a> {
@@ -1521,5 +1733,163 @@ mod tests {
         assert!(output.contains("goto block_0;"));
         assert!(output.contains("block_0:"));
         assert!(output.contains("L_1234:"));
+    }
+
+    // ---- fallback checker tests -------------------------------------------
+
+    /// Loop with two distinct exit targets, an inner if, and a trailing
+    /// conditional: exercises multi-exit loop confinement.
+    const MULTI_EXIT_LOOP: [u8; 28] = [
+        0x31, 0xc0, // 1000 xor eax,eax
+        0x83, 0xff, 0x00, // 1002 cmp edi,0
+        0x74, 0x14, // 1005 je 101b
+        0xff, 0xc0, // 1007 inc eax
+        0x83, 0xf8, 0x0a, // 1009 cmp eax,10
+        0x74, 0x0d, // 100c je 101b (exit 1)
+        0x83, 0xf8, 0x05, // 100e cmp eax,5
+        0x75, 0xf4, // 1011 jne 1007 (back edge)
+        0x83, 0xff, 0x07, // 1013 cmp edi,7
+        0x74, 0x03, // 1016 je 101b
+        0xff, 0xc0, // 1018 inc eax
+        0x90, // 101a nop
+        0xc3, // 101b ret
+    ];
+
+    /// `n` sequential `if (edi == k) return 0;` early-return units.
+    fn early_return_chain(n: usize) -> Vec<u8> {
+        let mut v = Vec::new();
+        for i in 0..n {
+            v.extend_from_slice(&[0x83, 0xff, (i % 100) as u8, 0x75, 0x03, 0x31, 0xc0, 0xc3]);
+        }
+        v.extend_from_slice(&[0x31, 0xc0, 0xc3]);
+        v
+    }
+
+    fn stage1_budget(bytes: &[u8], base: u64, budget: usize) -> Stage1Result {
+        let insns = decode_bytes(bytes, base, 64).unwrap();
+        let d = decompile_instructions("f", base, &insns);
+        emit_stage1_full_budget(
+            &d.name,
+            d.entry,
+            &d.blocks,
+            &insns,
+            CallConv::SystemV,
+            &StructureHints::default(),
+            &EmitHints::default(),
+            budget,
+        )
+    }
+
+    fn reachable_blocks(ssa: &SsaFunction) -> std::collections::BTreeSet<u32> {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut work = vec![ssa.entry];
+        while let Some(b) = work.pop() {
+            if seen.insert(b) {
+                if let Some(x) = ssa.block(b) {
+                    work.extend(x.successors.iter().copied());
+                }
+            }
+        }
+        seen
+    }
+
+    #[test]
+    fn forced_fallback_preserves_all_blocks_edges_and_bodies() {
+        let mut samples: Vec<(String, Vec<u8>)> = vec![
+            ("multi_exit_loop".into(), MULTI_EXIT_LOOP.to_vec()),
+            ("chain_40".into(), early_return_chain(40)),
+            (
+                "prologue".into(),
+                vec![0x55, 0x48, 0x89, 0xe5, 0x31, 0xc0, 0x5d, 0xc3],
+            ),
+        ];
+        // if/else diamond: cmp edi,0; je +4; mov eax,1; jmp +2; xor eax,eax; ret
+        samples.push((
+            "diamond".into(),
+            vec![
+                0x83, 0xff, 0x00, 0x74, 0x07, 0xb8, 0x01, 0x00, 0x00, 0x00, 0xeb, 0x02, 0x31,
+                0xc0, 0xc3,
+            ],
+        ));
+        let mut checked_edges = 0;
+        for (name, bytes) in &samples {
+            let r = stage1_budget(bytes, 0x1000, 0);
+            assert!(r.structure.unstructured_fallback, "{name}: expected fallback");
+            let check = r.fallback_check.as_ref().expect("check present");
+            assert!(check.ok, "{name}: {}", check.summary());
+            assert_eq!(check.text_blocks, reachable_blocks(&r.ssa).len(), "{name}");
+            assert_eq!(check.text_edges, check.cfg_edges, "{name}");
+            checked_edges += check.text_edges;
+            let info = r.structure.fallback.as_ref().unwrap();
+            assert_eq!(info.reason, ghidrust_structure::FallbackReason::BlockLimit);
+            // Same function via the cost-budget path (analyses run, then trip).
+            let r2 = stage1_budget(bytes, 0x1000, r.ssa.blocks.len());
+            if r2.structure.unstructured_fallback {
+                let c2 = r2.fallback_check.as_ref().unwrap();
+                assert!(c2.ok, "{name}: {}", c2.summary());
+                assert_eq!(
+                    r2.structure.fallback.as_ref().unwrap().reason,
+                    ghidrust_structure::FallbackReason::CostBudget
+                );
+            }
+        }
+        assert!(checked_edges > 10);
+    }
+
+    #[test]
+    fn checker_detects_dropped_block_and_dropped_edge() {
+        let r = stage1_budget(&MULTI_EXIT_LOOP, 0x1000, 0);
+        let insns = decode_bytes(&MULTI_EXIT_LOOP, 0x1000, 64).unwrap();
+        let _ = insns;
+        let ok_text = r.pseudo_c.clone();
+        let types = &r.types;
+        let fold = FoldPlan::build(&r.ssa);
+        let eh = EmitHints::default();
+        let body_start = ok_text.find("block_0:").unwrap();
+        let body = &ok_text[body_start..];
+        let good = verify_unstructured_text(&r.ssa, types, &fold, &eh, body);
+        assert!(good.ok, "{}", good.summary());
+        // Drop the last edge line.
+        let idx = body.rfind("goto block_").unwrap();
+        let line_start = body[..idx].rfind('\n').map(|i| i + 1).unwrap_or(0);
+        let mut mutated = String::from(&body[..line_start]);
+        mutated.push_str(&body[body[idx..].find('\n').map(|i| idx + i + 1).unwrap_or(body.len())..]);
+        let bad = verify_unstructured_text(&r.ssa, types, &fold, &eh, &mutated);
+        assert!(!bad.ok, "dropped edge must be detected");
+        // Drop a whole block: remove its label.
+        let dropped = body.replacen("block_1:", "removed_1:", 1);
+        let bad2 = verify_unstructured_text(&r.ssa, types, &fold, &eh, &dropped);
+        assert!(!bad2.ok, "dropped block must be detected");
+    }
+
+    #[test]
+    fn structured_output_keeps_every_reachable_block_for_multi_exit_loop() {
+        let r = stage1_budget(&MULTI_EXIT_LOOP, 0x1000, ghidrust_structure::DEFAULT_MAX_REGION_NODES);
+        assert!(!r.structure.unstructured_fallback);
+        assert_eq!(r.unrendered_reachable, 0);
+        let emitted: std::collections::BTreeSet<u32> = (0..r.ssa.blocks.len() as u32)
+            .filter(|b| r.pseudo_c.contains(&format!("block_{b}:")))
+            .collect();
+        assert_eq!(emitted, reachable_blocks(&r.ssa), "{}", r.pseudo_c);
+    }
+
+    #[test]
+    fn early_return_chain_is_structured_not_depth_capped() {
+        // 400 sequential early-return tests: used to nest one level per test
+        // and hit MAX_STRUCTURE_DEPTH (256).
+        let r = stage1_budget(
+            &early_return_chain(400),
+            0x1000,
+            ghidrust_structure::DEFAULT_MAX_REGION_NODES,
+        );
+        assert!(
+            !r.structure.unstructured_fallback,
+            "{:?}",
+            r.structure.fallback
+        );
+        let emitted = (0..r.ssa.blocks.len() as u32)
+            .filter(|b| r.pseudo_c.contains(&format!("block_{b}:")))
+            .count();
+        assert_eq!(emitted, reachable_blocks(&r.ssa).len());
     }
 }

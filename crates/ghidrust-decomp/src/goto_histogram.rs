@@ -83,6 +83,7 @@ mod tests {
             post_dominators: Vec::new(),
             construction_cost: 0,
             unstructured_fallback: false,
+            fallback: None,
         }
     }
 
