@@ -1266,7 +1266,7 @@ fn string_case(
         insn.operands
     );
     let (sb, db) = base;
-    let rep = matches!(bytes[0], 0xf2 | 0xf3);
+    let rep = bytes.iter().any(|b| matches!(b, 0xf2 | 0xf3));
     let upper = if !(addr32 && rep) {
         (false, false, false)
     } else {
