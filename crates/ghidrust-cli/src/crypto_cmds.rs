@@ -1,8 +1,8 @@
 //! CLI commands for crypt-constants, recover-strings, decode bake/magic, crypto-capabilities.
 
 use ghidrust_core::{
-    bake, extract_iocs, load_path, load_path_opts, magic_with_crib, recover_obfuscated_strings, run_analyzers,
-    run_crypto_pipeline, scan_crypt_constants, scan_crypto_capabilities, BakeOp,
+    bake, extract_iocs, load_path, load_path_opts, magic_with_crib, recover_obfuscated_strings,
+    run_analyzers, run_crypto_pipeline, scan_crypt_constants, scan_crypto_capabilities, BakeOp,
     RecoverStringsOpts,
 };
 use serde_json::json;

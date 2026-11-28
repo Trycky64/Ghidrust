@@ -265,6 +265,7 @@ fn main() -> ExitCode {
         "xrefs" => cmd_xrefs(&args[1..], json_mode),
         "imports" => cmd_imports(&args[1..], json_mode),
         "function-at" => cmd_function_at(&args[1..], json_mode),
+        "list-functions" => cmd_list_functions(&args[1..], json_mode),
         "function" => cmd_function(&args[1..], json_mode),
         "il2cpp" => cmd_il2cpp(&args[1..], json_mode),
         "unity-inventory" => cmd_unity_inventory(&args[1..], json_mode),
@@ -302,6 +303,7 @@ fn print_help() {
            ghidrust version | --version | -V [--json]\n\
            ghidrust batch-decompile <path> [--address HEX ...] [--workers N] [--memory-budget-gb 4]\n\
                      [--output DIR] [--checkpoint FILE] [--format jsonl|c] [--resume]\n\
+           ghidrust list-functions <path> [-out FILE] [-json]   (JSONL: entry,end,name,size)\n\
            ghidrust load <path|--project DIR --file-id ID> [--out FILE] [--json]\n\
            ghidrust disasm <path> [--addr <hex>] [--count N] [--skip-bad] [--linear|--flow]\n\
                      [--brief|--pretty] [--out FILE] [--json]\n\
@@ -1882,6 +1884,91 @@ fn cmd_rtti(args: &[String], json: bool) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// List all discovered functions. With `-json` the output is JSONL (one
+/// object per line: entry, end, name, size) for pipelines that need a
+/// deterministic function manifest before dispatching per-address work.
+/// Discovery uses the same "Function Start Search" analyzer as `analyze`
+/// and `function-at`.
+fn cmd_list_functions(args: &[String], json: bool) -> ExitCode {
+    let path = match path_arg(args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("usage: ghidrust list-functions <path> [-out FILE] [-json]");
+            eprintln!("{e}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut out_path: Option<PathBuf> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-out" | "--out" if i + 1 < args.len() => {
+                out_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    let mut prog = match load_path(&path) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("load error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if prog.analysis.functions.is_empty() {
+        if let Err(e) = run_analyzers(&mut prog, &["Function Start Search"]) {
+            eprintln!("analysis error: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    let mut functions: Vec<_> = prog.analysis.functions.iter().collect();
+    functions.sort_by_key(|f| f.entry);
+    let rows: Vec<Value> = functions
+        .iter()
+        .map(|f| {
+            json!({
+                "entry": format!("{:#x}", f.entry),
+                "end": format!("{:#x}", f.end),
+                "name": f.name,
+                "size": f.end.saturating_sub(f.entry),
+            })
+        })
+        .collect();
+
+    let output = render_function_rows(&rows, json);
+    if let Some(p) = out_path {
+        if let Err(e) = std::fs::write(&p, &output) {
+            eprintln!("write error: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
+    print!("{output}");
+    ExitCode::SUCCESS
+}
+
+/// Render function rows as JSONL (`json`) or a human-readable listing.
+fn render_function_rows(rows: &[Value], json: bool) -> String {
+    let mut output = String::new();
+    if json {
+        for r in rows {
+            output.push_str(&serde_json::to_string(r).unwrap_or_default());
+            output.push('\n');
+        }
+    } else {
+        output.push_str(&format!("functions: {}\n", rows.len()));
+        for r in rows {
+            output.push_str(&format!(
+                "  {} {} size={}\n",
+                r["entry"].as_str().unwrap_or("?"),
+                r["name"].as_str().unwrap_or("?"),
+                r["size"].as_u64().unwrap_or(0)
+            ));
+        }
+    }
+    output
 }
 
 fn cmd_batch_decompile(args: &[String], json: bool) -> ExitCode {
@@ -5916,5 +6003,42 @@ fn call_tool(params: &Value) -> Result<String, String> {
             net_cmds::mcp_net(name, &args, ghidrust_agent::AgentMode::Full)
         }
         other => Err(format!("unknown tool: {other}")),
+    }
+}
+
+#[cfg(test)]
+mod list_functions_tests {
+    use super::*;
+
+    fn row(entry: &str, end: &str, name: &str, size: u64) -> Value {
+        json!({"entry": entry, "end": end, "name": name, "size": size})
+    }
+
+    #[test]
+    fn jsonl_one_object_per_line_with_contract_fields() {
+        let rows = vec![
+            row("0x1000", "0x1008", "FUN_1000", 8),
+            row("0x2000", "0x2010", "FUN_2000", 16),
+        ];
+        let out = render_function_rows(&rows, true);
+        let lines: Vec<&str> = out.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert!(out.ends_with('\n'));
+        let v: Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(v["entry"], "0x1000");
+        assert_eq!(v["end"], "0x1008");
+        assert_eq!(v["name"], "FUN_1000");
+        assert_eq!(v["size"], 8);
+    }
+
+    #[test]
+    fn empty_jsonl_is_empty_output() {
+        assert_eq!(render_function_rows(&[], true), "");
+    }
+
+    #[test]
+    fn text_mode_has_header_and_rows() {
+        let out = render_function_rows(&[row("0x1000", "0x1008", "FUN_1000", 8)], false);
+        assert_eq!(out, "functions: 1\n  0x1000 FUN_1000 size=8\n");
     }
 }
