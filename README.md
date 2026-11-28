@@ -12,7 +12,7 @@ Verified against `ghidrust --help` and the source of the `ghidrust-cli` crate:
 
 | Area | Commands | Notes |
 |------|----------|-------|
-| Loading and inspection | `load`, `bytes`, `strings`, `imports`, `tree`, `inventory`, `function-at`, `function create` | PE, ELF, raw blobs; string extraction in ASCII and UTF-16 |
+| Loading and inspection | `load`, `bytes`, `strings`, `imports`, `tree`, `inventory`, `function-at`, `list-functions`, `function create` | PE, ELF, raw blobs; string extraction in ASCII and UTF-16 |
 | Disassembly | `disasm`, `decode-support`, `decode-query` | Multi-architecture decoder; x86-64 is the deep path (see Limitations) |
 | Cross references | `xrefs` (`--to`, `--from`, `--string`, `--import`, `--calls`) | |
 | Analysis | `analyzers`, `analyze`, `project create/open/import/list/analyze/export` | Auto Analysis style analyzers; saved projects |
@@ -102,6 +102,7 @@ ghidrust strings sample.exe --filter http --limit 20
 ghidrust xrefs sample.exe --string "error"
 ghidrust disasm sample.exe --addr 0x140001000 --count 40 --pretty
 ghidrust function-at sample.exe --addr 0x140001000
+ghidrust list-functions sample.exe --json            # JSONL manifest, one function per line
 ghidrust decompile sample.exe --addr 0x140001000     # typed pseudo-C
 ```
 
@@ -115,6 +116,14 @@ ghidrust project export ./proj
 ```
 
 Add `--json` to most commands for machine-readable output.
+
+`ghidrust list-functions <path> [-out FILE] [-json]` prints every function found by the `Function Start Search` analyzer (the same discovery used by `analyze` and `function-at`), sorted by entry address. With `-json` the output is JSONL, one object per line, with fields `entry` and `end` (hex strings), `name` and `size` (bytes):
+
+```json
+{"entry":"0x140001000","end":"0x140001008","name":"FUN_140001000","size":8}
+```
+
+Without `-json` it prints `functions: N` followed by one line per function. `-out FILE` also writes the same text to a file. Exit code 2 for a missing argument, 1 for an unreadable binary.
 
 ## Batch decompilation
 
