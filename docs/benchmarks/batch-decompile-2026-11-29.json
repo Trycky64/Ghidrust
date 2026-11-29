@@ -1,0 +1,177 @@
+{
+  "machine": {
+    "os": "Windows-10-10.0.26200-SP0",
+    "cpu_count": 32,
+    "python": "3.11.9"
+  },
+  "results": [
+    {
+      "binary": "rg.exe",
+      "workers": 1,
+      "runs": [
+        {
+          "wall_s": 14.76,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 14.76,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 15.08,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "median_wall_s": 14.76,
+      "min_wall_s": 14.76,
+      "max_wall_s": 15.08
+    },
+    {
+      "binary": "rg.exe",
+      "workers": 8,
+      "runs": [
+        {
+          "wall_s": 3.39,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 3.61,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 3.72,
+          "exit_code": 0,
+          "counts": {
+            "attempted": 3771,
+            "complete": 2953,
+            "unstructured_fallback": 818,
+            "partial": 0,
+            "failed": 0
+          }
+        }
+      ],
+      "median_wall_s": 3.61,
+      "min_wall_s": 3.39,
+      "max_wall_s": 3.72
+    },
+    {
+      "binary": "sqlite3.exe",
+      "workers": 1,
+      "runs": [
+        {
+          "wall_s": 22.7,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 21.96,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 21.88,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        }
+      ],
+      "median_wall_s": 21.96,
+      "min_wall_s": 21.88,
+      "max_wall_s": 22.7
+    },
+    {
+      "binary": "sqlite3.exe",
+      "workers": 8,
+      "runs": [
+        {
+          "wall_s": 4.7,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 4.67,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        },
+        {
+          "wall_s": 4.69,
+          "exit_code": 1,
+          "counts": {
+            "attempted": 12988,
+            "complete": 11367,
+            "unstructured_fallback": 1616,
+            "partial": 5,
+            "failed": 0
+          }
+        }
+      ],
+      "median_wall_s": 4.69,
+      "min_wall_s": 4.67,
+      "max_wall_s": 4.7
+    }
+  ]
+}
