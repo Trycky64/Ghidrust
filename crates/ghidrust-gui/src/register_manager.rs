@@ -15,10 +15,10 @@
 //! instead of piling into `main.rs`.
 
 use crate::layout_tokens::FieldWidth;
-use ghidrust_core::FibScale;
-use ghidrust_core::ThemeDensity;
 use eframe::egui::{self, Color32, Ui};
 use ghidrust_core::process::RegisterSet;
+use ghidrust_core::FibScale;
+use ghidrust_core::ThemeDensity;
 use std::collections::BTreeMap;
 
 /// One user-set register value covering an address range.

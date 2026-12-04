@@ -2,8 +2,8 @@
 //! without merge conflicts on dialog bodies.
 
 use crate::layout_tokens::FieldWidth;
-use ghidrust_core::ThemeDensity;
 use eframe::egui::{self, Color32, Ui};
+use ghidrust_core::ThemeDensity;
 
 /// State for Data Type Manager → Apply at address (button path; DnD not required).
 #[derive(Debug, Clone, Default)]
@@ -18,9 +18,7 @@ impl ApplyTypeAtAddressState {
     pub fn open_with(&mut self, addr: Option<u64>, type_name: impl Into<String>) {
         self.open = true;
         self.type_name = type_name.into();
-        self.addr_input = addr
-            .map(|v| format!("{v:#x}"))
-            .unwrap_or_default();
+        self.addr_input = addr.map(|v| format!("{v:#x}")).unwrap_or_default();
         self.error = None;
     }
 }
@@ -116,11 +114,15 @@ pub fn ui_dtm_apply_bar(
                 .hint_text("0x…"),
         );
         let typ = selected_type.unwrap_or("");
-        ui.small(egui::RichText::new(if typ.is_empty() {
-            "(select a type below)"
-        } else {
-            typ
-        }).color(muted).monospace());
+        ui.small(
+            egui::RichText::new(if typ.is_empty() {
+                "(select a type below)"
+            } else {
+                typ
+            })
+            .color(muted)
+            .monospace(),
+        );
         let can = !addr_input.trim().is_empty()
             && selected_type.map(|t| !t.is_empty()).unwrap_or(false)
             && parse_hex(addr_input.trim()).is_some();

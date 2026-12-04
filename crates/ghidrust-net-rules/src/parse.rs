@@ -189,7 +189,10 @@ pub fn compile_rules_with(text: &str, vars: &Vars) -> CompiledRuleset {
     let mut skipped = Vec::new();
     for (lineno, raw) in text.lines().enumerate() {
         let line = raw.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with("alert ip any any -> any any (msg:\"GPL") {
+        if line.is_empty()
+            || line.starts_with('#')
+            || line.starts_with("alert ip any any -> any any (msg:\"GPL")
+        {
             // keep GPL lines; they parse
         }
         if line.is_empty() || line.starts_with('#') {
@@ -290,7 +293,11 @@ fn parse_rule_line(line: &str, vars: &Vars) -> Result<ParseOut, RuleError> {
         } else if lower.starts_with("sid:") {
             sid = opt[4..].trim().parse().unwrap_or(0);
         } else if lower.starts_with("severity:") || lower.starts_with("priority:") {
-            severity = opt.split(':').nth(1).and_then(|s| s.trim().parse().ok()).unwrap_or(2);
+            severity = opt
+                .split(':')
+                .nth(1)
+                .and_then(|s| s.trim().parse().ok())
+                .unwrap_or(2);
         } else if is_sticky(&lower) {
             buffer = sticky_name(&lower);
         } else if lower.starts_with("content:") {
@@ -614,7 +621,11 @@ fn split_content(s: &str) -> (String, Vec<&str>) {
             let flags: Vec<_> = if after.is_empty() {
                 Vec::new()
             } else {
-                after.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).collect()
+                after
+                    .split(',')
+                    .map(|x| x.trim())
+                    .filter(|x| !x.is_empty())
+                    .collect()
             };
             return (pat, flags);
         }
@@ -735,12 +746,16 @@ alert tcp any any -> any any (msg:"p"; pcre:"/PAY[0-9]{3}/"; sid:2000005;)
         let text = r#"alert tcp $NO_SUCH_NET any -> any any (msg:"v"; content:"X"; sid:3;)"#;
         let set = compile_rules(text);
         assert!(set.rules.is_empty());
-        assert!(set.skipped.iter().any(|s| s.reason.contains("NO_SUCH_NET") || s.reason.contains("var")));
+        assert!(set
+            .skipped
+            .iter()
+            .any(|s| s.reason.contains("NO_SUCH_NET") || s.reason.contains("var")));
     }
 
     #[test]
     fn http_servers_alias_loads() {
-        let text = r#"alert tcp $HTTP_SERVERS any -> $EXTERNAL_NET any (msg:"h"; content:"X"; sid:77;)"#;
+        let text =
+            r#"alert tcp $HTTP_SERVERS any -> $EXTERNAL_NET any (msg:"h"; content:"X"; sid:77;)"#;
         let set = compile_rules(text);
         assert_eq!(set.rules.len(), 1, "{:?}", set.skipped);
         assert!(set.rules[0].src.contains("10.0.0.0/8"));

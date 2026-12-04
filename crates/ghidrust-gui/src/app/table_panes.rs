@@ -3,25 +3,24 @@
 //! Extracted per demonolith Wave 7. New pane bodies land here (or provider_panes),
 //! not in `mod.rs`.
 
-use ghidrust_core::FibScale;
-use ghidrust_core::ThemeDensity;
-use crate::layout_tokens::{card_frame, chip_frame, sized_button_height, FieldWidth};
 use super::GhidrustApp;
 use crate::checksum::ChecksumMode;
 use crate::decrypt_ui::DecryptTab;
 use crate::dock_tabs::DockTab;
+use crate::layout_tokens::{card_frame, chip_frame, sized_button_height, FieldWidth};
 use crate::listing::ui_detail_pane;
 use crate::menu_actions::{decompile_entry_for_va, parse_address};
 use crate::panes::{BookmarkKind, PaneKind};
 use eframe::egui::{self, Color32};
 use egui_dock::DockState;
+use ghidrust_core::FibScale;
+use ghidrust_core::ThemeDensity;
 use ghidrust_core::{
     disassemble_at_opts, recover_obfuscated_strings, AppearanceTheme, CommentKind, Program,
     RecoverStringsOpts, ThemeMode, XRef, BUILTIN_TYPES,
 };
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-
 
 /// Data Type Preview — every well-known Stage-0 interpretation of `bytes`.
 pub(crate) fn preview_all(bytes: &[u8]) -> Vec<(&'static str, String)> {
@@ -66,7 +65,6 @@ pub(crate) fn preview_all(bytes: &[u8]) -> Vec<(&'static str, String)> {
 }
 
 impl GhidrustApp {
-
     pub(crate) fn ui_startup_picker(&mut self, ctx: &egui::Context) {
         let t = self.tokens();
         let d = self.theme_spec().density;
@@ -100,7 +98,8 @@ impl GhidrustApp {
                     ui.add_space(FibScale::LG);
                     let logo_h = d.field_narrow + FibScale::XL2; // 89+34 = 123 ≈ prior 112
                     let size = tex.size_vec2();
-                    let logo_w = (logo_h * size.x / size.y).clamp(d.field_micro + FibScale::SM, d.field_compact);
+                    let logo_w = (logo_h * size.x / size.y)
+                        .clamp(d.field_micro + FibScale::SM, d.field_compact);
                     ui.add(egui::Image::new(tex).fit_to_exact_size(egui::vec2(logo_w, logo_h)));
                     ui.add_space(FibScale::MD);
                 } else {
@@ -113,157 +112,156 @@ impl GhidrustApp {
                 );
                 ui.add_space(FibScale::XL);
 
-                card_frame(ui, &d)
-                    .fill(surface)
-                    .show(ui, |ui| {
-                        ui.set_width(card_w);
-                        ui.set_max_width(card_w);
+                card_frame(ui, &d).fill(surface).show(ui, |ui| {
+                    ui.set_width(card_w);
+                    ui.set_max_width(card_w);
 
-                        // ── Recent projects (IDE-style list) ──
-                        ui.label(
-                            egui::RichText::new("Recent projects")
-                                .strong()
-                                .size(FibScale::LG),
-                        );
-                        ui.add_space(FibScale::SM);
+                    // ── Recent projects (IDE-style list) ──
+                    ui.label(
+                        egui::RichText::new("Recent projects")
+                            .strong()
+                            .size(FibScale::LG),
+                    );
+                    ui.add_space(FibScale::SM);
 
-                        let recents = self.recent_projects.clone();
-                        let list_h = if recents.is_empty() {
-                            d.console_handle_w
-                        } else {
-                            d.field_std
-                        };
+                    let recents = self.recent_projects.clone();
+                    let list_h = if recents.is_empty() {
+                        d.console_handle_w
+                    } else {
+                        d.field_std
+                    };
 
-                        chip_frame(ui, &d)
-                            .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
-                            .show(ui, |ui| {
-                                ui.set_width(card_w - d.space_md);
-                                egui::ScrollArea::vertical()
-                                    .id_salt("startup_recent")
-                                    .max_height(list_h)
-                                    .auto_shrink([false, false])
-                                    .show(ui, |ui| {
-                                        ui.set_min_width(card_w - FibScale::XL);
-                                        if recents.is_empty() {
-                                            ui.add_space(FibScale::MD);
-                                            ui.weak(
-                                                "No recent projects — open or create one below.",
+                    chip_frame(ui, &d)
+                        .stroke(ui.visuals().widgets.noninteractive.bg_stroke)
+                        .show(ui, |ui| {
+                            ui.set_width(card_w - d.space_md);
+                            egui::ScrollArea::vertical()
+                                .id_salt("startup_recent")
+                                .max_height(list_h)
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    ui.set_min_width(card_w - FibScale::XL);
+                                    if recents.is_empty() {
+                                        ui.add_space(FibScale::MD);
+                                        ui.weak("No recent projects — open or create one below.");
+                                        ui.add_space(FibScale::MD);
+                                    } else {
+                                        let mut open_path: Option<String> = None;
+                                        for path in &recents {
+                                            let name = Path::new(path)
+                                                .file_name()
+                                                .map(|s| s.to_string_lossy().into_owned())
+                                                .unwrap_or_else(|| path.clone());
+                                            // IDE-style row: project name + path, full-width click
+                                            let row_w = (card_w - FibScale::XL).max(d.field_std);
+                                            let row_h = sized_button_height(&d) + FibScale::LG;
+                                            let (rect, resp) = ui.allocate_exact_size(
+                                                egui::vec2(row_w, row_h),
+                                                egui::Sense::click(),
                                             );
-                                            ui.add_space(FibScale::MD);
-                                        } else {
-                                            let mut open_path: Option<String> = None;
-                                            for path in &recents {
-                                                let name = Path::new(path)
-                                                    .file_name()
-                                                    .map(|s| s.to_string_lossy().into_owned())
-                                                    .unwrap_or_else(|| path.clone());
-                                                // IDE-style row: project name + path, full-width click
-                                                let row_w = (card_w - FibScale::XL).max(d.field_std);
-                                                let row_h = sized_button_height(&d) + FibScale::LG;
-                                                let (rect, resp) = ui.allocate_exact_size(
-                                                    egui::vec2(row_w, row_h),
-                                                    egui::Sense::click(),
+                                            if resp.hovered() || resp.has_focus() {
+                                                ui.painter().rect_filled(
+                                                    rect,
+                                                    egui::CornerRadius::same(FibScale::SM as u8),
+                                                    primary.gamma_multiply(0.15),
                                                 );
-                                                if resp.hovered() || resp.has_focus() {
-                                                    ui.painter().rect_filled(
-                                                        rect,
-                                                        egui::CornerRadius::same(FibScale::SM as u8),
-                                                        primary.gamma_multiply(0.15),
-                                                    );
-                                                }
-                                                let mut child = ui.new_child(
-                                                    egui::UiBuilder::new()
-                                                        .max_rect(
-                                                            rect.shrink2(egui::vec2(FibScale::LG, FibScale::SM)),
-                                                        )
-                                                        .layout(egui::Layout::top_down(
-                                                            egui::Align::LEFT,
-                                                        )),
-                                                );
-                                                child.label(
-                                                    egui::RichText::new(&name)
-                                                        .strong()
-                                                        .color(primary)
-                                                        .size(FibScale::LG),
-                                                );
-                                                child.label(
-                                                    egui::RichText::new(path).small().color(muted),
-                                                );
-                                                if resp.clicked() {
-                                                    open_path = Some(path.clone());
-                                                }
-                                                resp.on_hover_text(format!("Open project: {path}"));
                                             }
-                                            if let Some(path) = open_path {
-                                                self.project_dir_input = path;
-                                                if let Err(e) = self.open_project() {
-                                                    self.status = format!("error: {e}");
-                                                    self.log(self.status.clone());
-                                                    self.show_startup_picker = true;
-                                                }
+                                            let mut child = ui.new_child(
+                                                egui::UiBuilder::new()
+                                                    .max_rect(rect.shrink2(egui::vec2(
+                                                        FibScale::LG,
+                                                        FibScale::SM,
+                                                    )))
+                                                    .layout(egui::Layout::top_down(
+                                                        egui::Align::LEFT,
+                                                    )),
+                                            );
+                                            child.label(
+                                                egui::RichText::new(&name)
+                                                    .strong()
+                                                    .color(primary)
+                                                    .size(FibScale::LG),
+                                            );
+                                            child.label(
+                                                egui::RichText::new(path).small().color(muted),
+                                            );
+                                            if resp.clicked() {
+                                                open_path = Some(path.clone());
+                                            }
+                                            resp.on_hover_text(format!("Open project: {path}"));
+                                        }
+                                        if let Some(path) = open_path {
+                                            self.project_dir_input = path;
+                                            if let Err(e) = self.open_project() {
+                                                self.status = format!("error: {e}");
+                                                self.log(self.status.clone());
+                                                self.show_startup_picker = true;
                                             }
                                         }
-                                    });
-                            });
-
-                        ui.add_space(FibScale::LG);
-                        ui.separator();
-                        ui.add_space(FibScale::LG);
-
-                        // Buttons fit card width only (no off-screen stretch)
-                        let btn_w = card_w - d.space_md;
-                        let btn_h = sized_button_height(&d);
-                        if ui
-                            .add_sized([btn_w, btn_h], egui::Button::new("Open existing project…"))
-                            .clicked()
-                        {
-                            self.browse_and_open_project();
-                            if self.project.is_none() {
-                                self.show_startup_picker = true;
-                            }
-                        }
-                        ui.add_space(FibScale::MD);
-                        ui.horizontal(|ui| {
-                            ui.label("Name:");
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.project_name_input)
-                                    .desired_width(
-                                        (btn_w - d.field_micro).max(FieldWidth::Compact.px(&d)),
-                                    )
-                                    .hint_text("MyProject"),
-                            );
+                                    }
+                                });
                         });
-                        ui.add_space(FibScale::XS);
-                        if ui
-                            .add_sized([btn_w, btn_h], egui::Button::new("Create new project…"))
-                            .clicked()
-                        {
-                            self.browse_and_create_project();
-                            if self.project.is_none() {
-                                self.show_startup_picker = true;
-                            }
+
+                    ui.add_space(FibScale::LG);
+                    ui.separator();
+                    ui.add_space(FibScale::LG);
+
+                    // Buttons fit card width only (no off-screen stretch)
+                    let btn_w = card_w - d.space_md;
+                    let btn_h = sized_button_height(&d);
+                    if ui
+                        .add_sized([btn_w, btn_h], egui::Button::new("Open existing project…"))
+                        .clicked()
+                    {
+                        self.browse_and_open_project();
+                        if self.project.is_none() {
+                            self.show_startup_picker = true;
                         }
-                        ui.add_space(FibScale::LG);
-                        if ui.link("Continue without a project").clicked() {
-                            self.show_startup_picker = false;
-                            self.status =
-                                "No project — File → Open / Load binary, or File → Open Project"
-                                    .into();
+                    }
+                    ui.add_space(FibScale::MD);
+                    ui.horizontal(|ui| {
+                        ui.label("Name:");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.project_name_input)
+                                .desired_width(
+                                    (btn_w - d.field_micro).max(FieldWidth::Compact.px(&d)),
+                                )
+                                .hint_text("MyProject"),
+                        );
+                    });
+                    ui.add_space(FibScale::XS);
+                    if ui
+                        .add_sized([btn_w, btn_h], egui::Button::new("Create new project…"))
+                        .clicked()
+                    {
+                        self.browse_and_create_project();
+                        if self.project.is_none() {
+                            self.show_startup_picker = true;
                         }
-                        ui.add_space(FibScale::XS);
-                        ui.small(
+                    }
+                    ui.add_space(FibScale::LG);
+                    if ui.link("Continue without a project").clicked() {
+                        self.show_startup_picker = false;
+                        self.status =
+                            "No project — File → Open / Load binary, or File → Open Project".into();
+                    }
+                    ui.add_space(FibScale::XS);
+                    ui.small(
                             egui::RichText::new(
  "Click a recent project name to open it. Analysis uses analysis.bin for fast load.",
                             )
                             .color(muted),
                         );
-                    });
+                });
             });
         });
     }
     // draw_provider_panes + pane bodies → provider_panes.rs
 
-    pub(crate) fn snapshot_current_layout(&self, name: impl Into<String>) -> crate::layouts::SavedLayout {
+    pub(crate) fn snapshot_current_layout(
+        &self,
+        name: impl Into<String>,
+    ) -> crate::layouts::SavedLayout {
         let name = name.into();
         let mut open_panes = BTreeMap::new();
         for (k, v) in &self.pane_open {
@@ -353,7 +351,12 @@ impl GhidrustApp {
         Ok(())
     }
 
-    pub(crate) fn ui_bookmarks_pane(&mut self, ui: &mut egui::Ui, muted: Color32, primary: Color32) {
+    pub(crate) fn ui_bookmarks_pane(
+        &mut self,
+        ui: &mut egui::Ui,
+        muted: Color32,
+        primary: Color32,
+    ) {
         ui.heading("Bookmarks");
         ui.small(egui::RichText::new("BookmarkPlugin analog · 5 standard kinds").color(muted));
         ui.separator();
@@ -575,7 +578,9 @@ impl GhidrustApp {
                         for (i, (name, va, size, r, w, x)) in blocks.iter().enumerate() {
                             let mut editable = name.clone();
                             if ui
-                                .add(egui::TextEdit::singleline(&mut editable).desired_width(FieldWidth::Compact.px(&ThemeDensity::FIB_DESKTOP)))
+                                .add(egui::TextEdit::singleline(&mut editable).desired_width(
+                                    FieldWidth::Compact.px(&ThemeDensity::FIB_DESKTOP),
+                                ))
                                 .changed()
                             {
                                 rename = Some((i, editable));
@@ -650,7 +655,12 @@ impl GhidrustApp {
         }
     }
 
-    pub(crate) fn ui_functions_window(&mut self, ui: &mut egui::Ui, muted: Color32, primary: Color32) {
+    pub(crate) fn ui_functions_window(
+        &mut self,
+        ui: &mut egui::Ui,
+        muted: Color32,
+        primary: Color32,
+    ) {
         ui.heading("Functions");
         ui.small(
             egui::RichText::new("FunctionWindowPlugin · flat table of Program::analysis.functions")
@@ -1314,7 +1324,10 @@ impl GhidrustApp {
         ui.horizontal(|ui| {
             ui.label("VA:");
             let mut input = format!("{base_va:#x}");
-            let resp = ui.add(egui::TextEdit::singleline(&mut input).desired_width(FieldWidth::Compact.px(&ThemeDensity::FIB_DESKTOP)));
+            let resp = ui.add(
+                egui::TextEdit::singleline(&mut input)
+                    .desired_width(FieldWidth::Compact.px(&ThemeDensity::FIB_DESKTOP)),
+            );
             if resp.lost_focus() {
                 if let Ok(v) = parse_address(&input) {
                     self.bytes_pane_va = Some(v);

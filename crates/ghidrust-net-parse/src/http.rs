@@ -12,11 +12,7 @@ pub struct HttpRequest {
 pub fn parse_request(data: &[u8]) -> Option<(Option<String>, Option<String>)> {
     let r = parse_request_ex(data)?;
     let host = r.host.clone();
-    let uri = if r.uri.is_empty() {
-        None
-    } else {
-        Some(r.uri)
-    };
+    let uri = if r.uri.is_empty() { None } else { Some(r.uri) };
     if host.is_none() && uri.is_none() {
         None
     } else {

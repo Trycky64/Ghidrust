@@ -1,9 +1,8 @@
 //! Synthetic, native x86-oriented fixtures for crypto discovery and recipe success metrics.
 
 use ghidrust_core::{
-    bake, recover_obfuscated_strings, run_analyzers, scan_crypt_constants,
-    run_crypto_pipeline, scan_crypto_capabilities, BakeOp, ImportEntry, MemoryBlock,
-    ObfuscatedStringKind, Program,
+    bake, recover_obfuscated_strings, run_analyzers, run_crypto_pipeline, scan_crypt_constants,
+    scan_crypto_capabilities, BakeOp, ImportEntry, MemoryBlock, ObfuscatedStringKind, Program,
     RecoverStringsOpts,
 };
 
@@ -256,7 +255,10 @@ fn crypto_pipeline_preserves_find_crypt_state_for_capabilities() {
 
     let outputs = run_crypto_pipeline(&mut program).expect("crypto pipeline succeeds");
     assert_eq!(
-        outputs.iter().map(|output| output.name.as_str()).collect::<Vec<_>>(),
+        outputs
+            .iter()
+            .map(|output| output.name.as_str())
+            .collect::<Vec<_>>(),
         vec!["Find Crypt", "Obfuscated Strings", "Crypto Capabilities"]
     );
     assert!(

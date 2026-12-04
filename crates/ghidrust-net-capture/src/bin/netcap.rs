@@ -21,10 +21,7 @@ fn main() -> ExitCode {
             };
             match ghidrust_net_capture::read_frames(std::path::Path::new(path)) {
                 Ok(frames) => {
-                    println!(
-                        "{}",
-                        serde_json::json!({"ok":true,"frames":frames.len()})
-                    );
+                    println!("{}", serde_json::json!({"ok":true,"frames":frames.len()}));
                     ExitCode::SUCCESS
                 }
                 Err(e) => {

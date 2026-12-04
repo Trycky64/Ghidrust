@@ -217,11 +217,7 @@ mod tests {
     #[test]
     fn live_info_lists_modes_and_tools() {
         let v = live_process_info_json();
-        assert!(v["modes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|m| m == "debug"));
+        assert!(v["modes"].as_array().unwrap().iter().any(|m| m == "debug"));
         assert!(v["capabilities_by_mode"]["observe"]
             .as_array()
             .unwrap()

@@ -3,9 +3,7 @@
 //! Heavy Dig / Detect / Pivots / Connections work runs off the egui thread.
 //! UI polls via [`crate::network::NetworkState::poll_network_job`].
 
-use ghidrust_net_schema::{
-    Alert, ConnectionView, DigJob, DigPlan, DigResult, PivotFields,
-};
+use ghidrust_net_schema::{Alert, ConnectionView, DigJob, DigPlan, DigResult, PivotFields};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 
 /// Which heavy Network action the worker is running.
@@ -45,12 +43,16 @@ pub enum NetWorkerPayload {
 /// Messages from the network worker → UI thread.
 #[derive(Debug, Clone)]
 pub enum NetWorkerMsg {
-    Started { label: String },
+    Started {
+        label: String,
+    },
     Done {
         kind: NetWorkerKind,
         payload: NetWorkerPayload,
     },
-    Failed { error: String },
+    Failed {
+        error: String,
+    },
 }
 
 /// In-progress network job. Heavy work runs on a background thread.
@@ -98,5 +100,4 @@ impl NetworkJob {
             )),
         }
     }
-
 }

@@ -93,7 +93,8 @@ fn wave2_replay_capture_flows() {
     assert!(ok_cli, "stderr={stderr}");
     assert!(stdout.contains("session_id"));
 
-    let rules = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/ghidrust-minimal.rules");
+    let rules =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/ghidrust-minimal.rules");
     let (ok4, det, e4) = run(&[
         "net",
         "detect",
@@ -116,7 +117,8 @@ fn wave2_replay_capture_flows() {
 
 #[test]
 fn wave3_rules_check() {
-    let rules = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/ghidrust-minimal.rules");
+    let rules =
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rules/ghidrust-minimal.rules");
     let (ok, stdout, stderr) = run(&[
         "net",
         "rules",

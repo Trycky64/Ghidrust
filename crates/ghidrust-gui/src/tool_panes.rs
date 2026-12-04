@@ -7,17 +7,18 @@
 //! when the user hasn't pointed at a separate binary.
 
 use crate::layout_tokens::FieldWidth;
-use ghidrust_core::ThemeDensity;
 use eframe::egui::{self, Color32, RichText, Ui};
+use ghidrust_core::ThemeDensity;
 use ghidrust_core::{
     artifact_get, artifact_query, list_artifacts, ArtifactEnvelope, ArtifactMeta, PeInventory,
     PeInventoryEntry, Program, ResolveResult, TreeEntry, TreeListOpts, TreeListResult,
 };
 use ghidrust_il2cpp::{
     binary::{correlate, MethodMap, MethodMapEntry},
-    find_resolve_stubs, stub_matches_filter, touch_map, ResolveStub, TouchMapReport,
+    find_resolve_stubs,
     icall::{filter_entries, resolve_icalls_path, ICallEntry, ICallResolveReport},
     metadata::Il2CppMetadata,
+    stub_matches_filter, touch_map, ResolveStub, TouchMapReport,
 };
 use ghidrust_unity_inventory::UnityInventory;
 
@@ -620,10 +621,9 @@ pub fn ui_il2cpp_touch_map(
         .show_rows(ui, row_h, report.rows.len(), |ui, range| {
             for i in range {
                 let r = &report.rows[i];
-                let va = r
-                    .va
-                    .map(|v| format!("{v:#x}"))
-                    .unwrap_or_else(|| "—".into());
+                let va =
+                    r.va.map(|v| format!("{v:#x}"))
+                        .unwrap_or_else(|| "—".into());
                 ui.monospace(format!(
                     "{:?}  conf={:?}  va={va}  {}  {}",
                     r.kind,
@@ -806,7 +806,10 @@ pub fn ui_unity_inventory(ui: &mut Ui, s: &mut UnityInventoryState, muted: Color
             }
         }
         if ui
-            .add_enabled(!s.root_input.trim().is_empty(), egui::Button::new("Inventory"))
+            .add_enabled(
+                !s.root_input.trim().is_empty(),
+                egui::Button::new("Inventory"),
+            )
             .clicked()
         {
             s.error = None;
@@ -1246,7 +1249,10 @@ pub fn ui_analysis_artifacts(ui: &mut Ui, s: &mut AnalysisArtifactsState, muted:
         let mut clear_full = false;
         cols[1].horizontal(|ui| {
             if ui
-                .add_enabled(s.selected_id.is_some(), egui::Button::new("Open (artifact_get)"))
+                .add_enabled(
+                    s.selected_id.is_some(),
+                    egui::Button::new("Open (artifact_get)"),
+                )
                 .on_hover_text("Load full artifact JSON via ghidrust_core::artifact_get")
                 .clicked()
             {
@@ -1363,9 +1369,7 @@ fn load_full(s: &mut AnalysisArtifactsState) {
     s.error = None;
     match artifact_get(&id) {
         Ok(v) => {
-            s.full_json = Some(
-                serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()),
-            );
+            s.full_json = Some(serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string()));
         }
         Err(e) => {
             s.full_json = None;

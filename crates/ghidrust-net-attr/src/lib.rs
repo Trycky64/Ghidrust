@@ -100,7 +100,10 @@ fn apply_filter(rows: Vec<ConnectionView>, filter: &ConnFilter) -> Vec<Connectio
             }
             if let Some(sub) = &filter.path_substr {
                 let path = r.image_path.as_deref().unwrap_or("");
-                if !path.to_ascii_lowercase().contains(&sub.to_ascii_lowercase()) {
+                if !path
+                    .to_ascii_lowercase()
+                    .contains(&sub.to_ascii_lowercase())
+                {
                     return false;
                 }
             }
@@ -280,7 +283,9 @@ mod win {
                 0,
             );
             if st != ERROR_INSUFFICIENT_BUFFER && size == 0 {
-                return Err(AttrError::other(format!("GetExtendedTcpTable size failed: {st}")));
+                return Err(AttrError::other(format!(
+                    "GetExtendedTcpTable size failed: {st}"
+                )));
             }
             let mut buf = vec![0u8; size as usize];
             let st = GetExtendedTcpTable(
@@ -292,7 +297,9 @@ mod win {
                 0,
             );
             if st != 0 {
-                return Err(AttrError::other(format!("GetExtendedTcpTable failed: {st}")));
+                return Err(AttrError::other(format!(
+                    "GetExtendedTcpTable failed: {st}"
+                )));
             }
             let hdr = &*(buf.as_ptr() as *const MibTcpTableOwnerPid);
             let n = hdr.num_entries as usize;
@@ -558,7 +565,10 @@ mod tests {
                         || r.remote.ends_with(&format!(":{port}"))
                         || r.local.contains(&port.to_string())
                 });
-                assert!(hit || !rows.is_empty(), "expected self connection, got {rows:?}");
+                assert!(
+                    hit || !rows.is_empty(),
+                    "expected self connection, got {rows:?}"
+                );
                 for r in &rows {
                     assert!(
                         !r.local.starts_with("1.0.0.127") && !r.remote.starts_with("1.0.0.127"),
@@ -566,7 +576,8 @@ mod tests {
                         r.local,
                         r.remote
                     );
-                    if r.local.contains(&format!(":{port}")) || r.remote.contains(&format!(":{port}"))
+                    if r.local.contains(&format!(":{port}"))
+                        || r.remote.contains(&format!(":{port}"))
                     {
                         assert!(
                             r.local.starts_with("127.0.0.1") || r.remote.starts_with("127.0.0.1"),

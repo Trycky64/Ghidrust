@@ -2,24 +2,23 @@
 //!
 //! Extracted per demonolith Wave 4.
 
-use ghidrust_core::ThemeDensity;
 use super::{render_call_tree_node, GhidrustApp};
 use crate::dock_tabs::DockTab;
 use crate::graphs::{
     build_incoming_tree, build_outgoing_tree, data_xrefs_to, layout_call_graph,
     layout_function_graph, render_call_graph, render_function_graph, FunctionGraphLayout,
 };
-use crate::menu_actions::STAGE0_MAX_INSNS;
 use crate::layout_tokens::WinTier;
+use crate::menu_actions::STAGE0_MAX_INSNS;
 use crate::panes::{BookmarkKind, PaneKind};
 use crate::scripts::{
     render_mcp_repl, render_script_manager, render_text_editor, TextEditorRequest,
 };
 use eframe::egui::{self, Color32};
 use ghidrust_core::CommentKind;
+use ghidrust_core::ThemeDensity;
 
 impl GhidrustApp {
-
     /// render every currently open floating provider pane.
     ///
     /// Panes render either real Stage-0 content (Bookmarks, Memory Map, Functions,
@@ -218,7 +217,11 @@ impl GhidrustApp {
                 // Agent Friction Closure §13 — tool panes (real backends).
                 PaneKind::Il2cppMetadata => {
                     win.default_size(WinTier::Lg.size(&d)).show(ctx, |ui| {
-                        crate::tool_panes::ui_il2cpp_metadata(ui, &mut self.tool_panes.il2cpp_meta, muted);
+                        crate::tool_panes::ui_il2cpp_metadata(
+                            ui,
+                            &mut self.tool_panes.il2cpp_meta,
+                            muted,
+                        );
                     });
                 }
                 PaneKind::Il2cppMethods => {
@@ -635,8 +638,13 @@ impl GhidrustApp {
             "{} windows sampled (256 bytes each)",
             samples.len()
         ));
-        let clicked_e =
-            crate::entropy::render_entropy_strip(ui, &samples, muted, self.listing_focus_va, primary);
+        let clicked_e = crate::entropy::render_entropy_strip(
+            ui,
+            &samples,
+            muted,
+            self.listing_focus_va,
+            primary,
+        );
         ui.add_space(ThemeDensity::FIB_DESKTOP.space_sm);
         ui.label(egui::RichText::new("Overview").strong().color(muted));
         let clicked_o = crate::entropy::render_overview_strip(
@@ -685,7 +693,12 @@ impl GhidrustApp {
 
     fn ui_script_manager_pane(&mut self, ui: &mut egui::Ui, muted: Color32, primary: Color32) {
         if let Some(run) = render_script_manager(&mut self.script_manager, ui, muted, primary) {
-            let preview = self.script_manager.last_result.chars().take(240).collect::<String>();
+            let preview = self
+                .script_manager
+                .last_result
+                .chars()
+                .take(240)
+                .collect::<String>();
             let msg = format!("Script Manager · ran `{run}` → {preview}");
             self.status = format!("Script Manager · ran `{run}`");
             self.log(msg);
@@ -758,5 +771,4 @@ impl GhidrustApp {
     }
 
     // ── Docking / layouts / Configure ────────────────
-
 }

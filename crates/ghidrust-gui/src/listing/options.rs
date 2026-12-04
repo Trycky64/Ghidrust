@@ -1,9 +1,9 @@
 //! Full decode options dialog (arch/mode and engine options).
 
-use ghidrust_core::ThemeDensity;
 use super::model::DecodeUiOpts;
 use super::processor::ui_processor_selectors;
 use ghidrust_core::Program;
+use ghidrust_core::ThemeDensity;
 
 pub fn ui_options_dialog(
     ctx: &egui::Context,

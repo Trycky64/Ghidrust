@@ -1186,10 +1186,7 @@ fn eval_cli_mcp_surface_catalog() {
             "net_capture_status",
             json!({ "session_id": "eval-missing-session" }),
         ),
-        (
-            "net_flows",
-            json!({ "session_id": "eval-missing-session" }),
-        ),
+        ("net_flows", json!({ "session_id": "eval-missing-session" })),
         ("net_detect", json!({ "pcap": "missing.pcap" })),
         ("net_rules_load", json!({ "path": "missing.rules" })),
         ("net_rules_check", json!({ "path": "missing.rules" })),

@@ -28,9 +28,9 @@ pub use session::{
 };
 pub use types::*;
 
-use std::path::Path;
 #[cfg(windows)]
 use std::collections::HashMap;
+use std::path::Path;
 #[cfg(windows)]
 use std::sync::Mutex;
 
@@ -131,12 +131,8 @@ pub fn process_attach_opts(pid: u32, opts: &AttachOpts) -> Result<ProcessSession
             // Wait briefly for initial break.
             let _ = dbg.wait(2000);
             let mods = win_observe::modules(handle, pid).unwrap_or_default();
-            let mut adv = scan_modules_for_ac(
-                &mods
-                    .iter()
-                    .map(|m| m.name.as_str())
-                    .collect::<Vec<_>>(),
-            );
+            let mut adv =
+                scan_modules_for_ac(&mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>());
             adv.debug_privilege = Some(win_debug::try_enable_debug_privilege());
             let run_state = dbg.run_state();
             let attached = Attached {
@@ -157,12 +153,8 @@ pub fn process_attach_opts(pid: u32, opts: &AttachOpts) -> Result<ProcessSession
         } else {
             let handle = win_observe::attach_observe(pid).map_err(|e| e.to_string())?;
             let mods = win_observe::modules(handle, pid).unwrap_or_default();
-            let adv = scan_modules_for_ac(
-                &mods
-                    .iter()
-                    .map(|m| m.name.as_str())
-                    .collect::<Vec<_>>(),
-            );
+            let adv =
+                scan_modules_for_ac(&mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>());
             let attached = Attached {
                 pid,
                 mode: SessionMode::Observe,
@@ -221,12 +213,8 @@ pub fn process_launch(req: &LaunchRequest) -> Result<LaunchResult, String> {
             let wr = dbg.wait(5000);
             let run_state = dbg.run_state();
             let mods = win_observe::modules(h_proc, pid).unwrap_or_default();
-            let mut adv = scan_modules_for_ac(
-                &mods
-                    .iter()
-                    .map(|m| m.name.as_str())
-                    .collect::<Vec<_>>(),
-            );
+            let mut adv =
+                scan_modules_for_ac(&mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>());
             adv.debug_privilege = Some(win_debug::try_enable_debug_privilege());
             // Close primary thread handle from CreateProcess (debugger has its own).
             win_observe::close(h_thread);
@@ -258,12 +246,8 @@ pub fn process_launch(req: &LaunchRequest) -> Result<LaunchResult, String> {
                     .map_err(|e| e.to_string())?;
             let session_id = format!("ps-{pid}-{}", now_token());
             let mods = win_observe::modules(h_proc, pid).unwrap_or_default();
-            let adv = scan_modules_for_ac(
-                &mods
-                    .iter()
-                    .map(|m| m.name.as_str())
-                    .collect::<Vec<_>>(),
-            );
+            let adv =
+                scan_modules_for_ac(&mods.iter().map(|m| m.name.as_str()).collect::<Vec<_>>());
             let attached = Attached {
                 pid,
                 mode: SessionMode::Observe,
@@ -734,10 +718,7 @@ pub fn process_threads(session_id: &str) -> Result<Vec<ThreadInfo>, String> {
     }
 }
 
-pub fn process_thread_context_get(
-    session_id: &str,
-    thread_id: u32,
-) -> Result<RegisterSet, String> {
+pub fn process_thread_context_get(session_id: &str, thread_id: u32) -> Result<RegisterSet, String> {
     require_session_cap(session_id, "registers")?;
     #[cfg(windows)]
     {
@@ -802,9 +783,7 @@ pub fn process_stack(
                 .debug
                 .as_ref()
                 .ok_or_else(|| ProcessError::capability_missing("stack").to_string())?;
-            let mut frames = d
-                .stack(thread_id, max_frames)
-                .map_err(|e| e.to_string())?;
+            let mut frames = d.stack(thread_id, max_frames).map_err(|e| e.to_string())?;
             // Enrich module+rva
             if let Ok(mods) = win_observe::modules(a.handle, a.pid) {
                 for f in &mut frames {

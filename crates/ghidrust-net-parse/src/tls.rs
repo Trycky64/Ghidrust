@@ -22,7 +22,8 @@ pub fn parse_client_hello(data: &[u8]) -> Option<(Option<String>, Option<String>
         return None;
     }
     // handshake: type(1) len(3)
-    let hs_len = ((data[i + 1] as usize) << 16) | ((data[i + 2] as usize) << 8) | data[i + 3] as usize;
+    let hs_len =
+        ((data[i + 1] as usize) << 16) | ((data[i + 2] as usize) << 8) | data[i + 3] as usize;
     i += 4;
     if i + hs_len.min(4) > data.len() {
         return None;

@@ -8,7 +8,7 @@ use crate::listing::ui_options_dialog;
 use crate::menu_actions::{parse_address, processor_info};
 use crate::panes::BookmarkKind;
 use eframe::egui::{self, Color32};
-use ghidrust_core::{analyzer_supports_gpu, AppearanceTheme, ThemeMode, ThemeDensity};
+use ghidrust_core::{analyzer_supports_gpu, AppearanceTheme, ThemeDensity, ThemeMode};
 
 impl GhidrustApp {
     /// Draw configure/layouts/goto/search/analysis/GPU dialogs.
@@ -22,7 +22,11 @@ impl GhidrustApp {
                 .show(ctx, |ui| {
                     ui.label(format!("{} recovered table(s)", self.text_hits.len()));
                     for hit in &self.text_hits {
-                        ui.monospace(format!("{} {}", hit.va.map(|v| format!("{v:#x}")).unwrap_or_default(), hit.text));
+                        ui.monospace(format!(
+                            "{} {}",
+                            hit.va.map(|v| format!("{v:#x}")).unwrap_or_default(),
+                            hit.text
+                        ));
                     }
                     if ui.button("Show results").clicked() {
                         self.show_search_results = true;
@@ -68,7 +72,9 @@ impl GhidrustApp {
             egui::Window::new(&self.tools_dialog_title)
                 .open(&mut open)
                 .resizable(true)
-                .show(ctx, |ui| { ui.monospace(&self.tools_dialog_body); });
+                .show(ctx, |ui| {
+                    ui.monospace(&self.tools_dialog_body);
+                });
             self.show_tools_dialog = open;
         }
 
@@ -868,6 +874,5 @@ impl GhidrustApp {
                     });
                 });
         }
-
     }
 }

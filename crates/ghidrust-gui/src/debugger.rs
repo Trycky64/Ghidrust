@@ -5,18 +5,18 @@
 //! enables break/step/registers/stack.
 
 use crate::layout_tokens::{FieldWidth, WinTier};
-use ghidrust_core::ThemeDensity;
 use eframe::egui::{self, Color32, RichText, Ui};
 use ghidrust_core::process::{
     process_attach_opts, process_break_clear, process_break_list, process_break_set,
     process_continue, process_detach, process_export_snapshot, process_launch, process_list,
-    process_modules, process_pause, process_read, process_regions, process_resume, process_scan_mem,
-    process_stack, process_step_into, process_step_out, process_step_over,
+    process_modules, process_pause, process_read, process_regions, process_resume,
+    process_scan_mem, process_stack, process_step_into, process_step_out, process_step_over,
     process_thread_context_get, process_thread_context_set, process_threads, process_wait,
     process_watch_expr, static_to_live, AttachOpts, BreakKind, BreakpointInfo, LaunchRequest,
     ModuleInfo, ProcessInfo, ProcessSession, ReadResult, RegionInfo, RegisterSet, ScanHit,
     ScanOpts, SessionMode, StackFrame, StopEvent, ThreadInfo, WatchResult,
 };
+use ghidrust_core::ThemeDensity;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -340,7 +340,11 @@ impl DebuggerState {
 
     /// Toggle a local breakpoint, mirroring it to the attached debug session when possible.
     pub fn toggle_breakpoint_live(&mut self, va: u64) {
-        if let Some(sess) = self.session.clone().filter(|s| s.mode == SessionMode::Debug) {
+        if let Some(sess) = self
+            .session
+            .clone()
+            .filter(|s| s.mode == SessionMode::Debug)
+        {
             let existing = self
                 .live_breakpoints
                 .iter()
@@ -348,8 +352,9 @@ impl DebuggerState {
                 .map(|bp| bp.id);
             let result = match existing {
                 Some(id) => process_break_clear(&sess.session_id, Some(id), None),
-                None => process_break_set(&sess.session_id, va, BreakKind::Software, false)
-                    .map(|_| ()),
+                None => {
+                    process_break_set(&sess.session_id, va, BreakKind::Software, false).map(|_| ())
+                }
             };
             match result {
                 Ok(()) => {
@@ -500,7 +505,9 @@ impl DebuggerState {
             Ok(()) => {
                 self.registers_cache = Some(regs);
                 self.reg_edit.insert(name.to_string(), format!("{val:#x}"));
-                self.log(format!("process_thread_context_set {name}={val:#x} tid={tid}"));
+                self.log(format!(
+                    "process_thread_context_set {name}={val:#x} tid={tid}"
+                ));
                 self.live_error = None;
             }
             Err(e) => self.live_error = Some(e),
@@ -584,8 +591,21 @@ impl DebuggerState {
             }
         } else if matches!(
             lower.as_str(),
-            "continue" | "g" | "c" | "pause" | "break" | "interrupt" | "step" | "stepi" | "si"
-                | "stepover" | "next" | "ni" | "regs" | "registers" | "threads"
+            "continue"
+                | "g"
+                | "c"
+                | "pause"
+                | "break"
+                | "interrupt"
+                | "step"
+                | "stepi"
+                | "si"
+                | "stepover"
+                | "next"
+                | "ni"
+                | "regs"
+                | "registers"
+                | "threads"
         ) {
             self.log("no live session — attach/launch first");
             return;
@@ -637,7 +657,12 @@ impl DebuggerState {
             return;
         }
         self.live_error = None;
-        match process_attach_opts(pid, &AttachOpts { mode: self.attach_mode }) {
+        match process_attach_opts(
+            pid,
+            &AttachOpts {
+                mode: self.attach_mode,
+            },
+        ) {
             Ok(sess) => {
                 let name = self
                     .process_list_cache
@@ -1964,7 +1989,10 @@ fn render_threads(state: &mut DebuggerState, ui: &mut Ui, muted: Color32) {
             ui.end_row();
             for t in state.threads_cache.clone() {
                 let selected = state.active_thread_id == Some(t.thread_id);
-                if ui.selectable_label(selected, format!("{}", t.thread_id)).clicked() {
+                if ui
+                    .selectable_label(selected, format!("{}", t.thread_id))
+                    .clicked()
+                {
                     state.active_thread_id = Some(t.thread_id);
                     state.refresh_debug_views();
                 }
@@ -1999,10 +2027,7 @@ fn render_registers(state: &mut DebuggerState, ui: &mut Ui, muted: Color32) {
         }
     });
     if let Some(stop) = &state.last_stop {
-        ui.small(format!(
-            "last stop: {} rip={:#x}",
-            stop.reason, stop.rip
-        ));
+        ui.small(format!("last stop: {} rip={:#x}", stop.reason, stop.rip));
     }
     if state.registers_cache.is_none() {
         ui.weak("No register cache — stop on a BP or Refresh after selecting a thread.");
@@ -2118,7 +2143,10 @@ fn render_console(state: &mut DebuggerState, ui: &mut Ui, muted: Color32) {
             state.console_log.clear();
         }
         if ui
-            .add_enabled(state.session.is_some(), egui::Button::new("Export snapshot"))
+            .add_enabled(
+                state.session.is_some(),
+                egui::Button::new("Export snapshot"),
+            )
             .on_hover_text("process_export_snapshot")
             .clicked()
         {

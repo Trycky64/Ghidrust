@@ -7,8 +7,8 @@
 //!
 //! Source anchors: see internal UI notes § 1.1 and § 1.2.
 
-use ghidrust_core::FibScale;
 use eframe::egui::{Color32, RichText, Ui};
+use ghidrust_core::FibScale;
 
 /// One provider (window / dockable pane).
 ///
@@ -577,7 +577,9 @@ mod tests {
         }
         for g in PaneKind::WINDOW_MENU_GROUPS {
             assert!(
-                PaneKind::ALL.iter().any(|k| k.window_menu_group() == Some(*g)),
+                PaneKind::ALL
+                    .iter()
+                    .any(|k| k.window_menu_group() == Some(*g)),
                 "empty Window menu group {g}"
             );
         }

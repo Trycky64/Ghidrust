@@ -338,7 +338,12 @@ pub fn launch_observe(
     args: Option<&str>,
     cwd: Option<&Path>,
 ) -> Result<(HANDLE, HANDLE, u32, u32, String), ProcessError> {
-    launch_with_flags(image, args, cwd, CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT)
+    launch_with_flags(
+        image,
+        args,
+        cwd,
+        CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT,
+    )
 }
 
 pub fn launch_debug(
@@ -474,9 +479,8 @@ pub fn read_mem(handle: HANDLE, va: u64, size: usize) -> ReadResult {
     let size = size.min(1024 * 1024);
     let mut buf = vec![0u8; size];
     let mut read: SizeT = 0;
-    let ok = unsafe {
-        ReadProcessMemory(handle, va as *const u8, buf.as_mut_ptr(), size, &mut read)
-    };
+    let ok =
+        unsafe { ReadProcessMemory(handle, va as *const u8, buf.as_mut_ptr(), size, &mut read) };
     if ok == 0 {
         return ReadResult {
             va,

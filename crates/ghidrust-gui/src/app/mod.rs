@@ -3,51 +3,41 @@
 //! Extracted per demonolith Wave 0 — new UI panes land in sibling modules,
 //! not here.
 
+mod analysis_job;
+mod center_panes;
+mod dialogs;
 mod menus;
+mod program_edit;
+mod project_io;
+mod provider_panes;
+mod session_api;
 mod shell_chrome;
 mod side_trees;
-mod provider_panes;
-mod center_panes;
-mod analysis_job;
-mod project_io;
-mod program_edit;
-mod dialogs;
 mod table_panes;
-mod session_api;
 use analysis_job::AnalysisJob;
 use project_io::load_recent_projects;
 
 use crate::checksum::ChecksumReport;
 use crate::debugger::DebuggerState;
-use crate::network::NetworkState;
 use crate::decomp_tokens::{DecompLine, TokenKind};
 use crate::decrypt_ui::DecryptPaneState;
 use crate::dock_tabs::DockTab;
-use eframe::egui::{self, Color32};
-use egui_dock::{DockArea, DockState, Style as DockStyle, TabViewer};
 use crate::events::EventBus;
-use ghidrust_core::{
-    analyzer_catalog, set_preferred_bulk_mode, AnalysisRunReport, AnalyzerInfo,
-    AppearanceTheme, BulkScanMode, CommentKind, CryptConstantHit, CryptoCapabilityHit,
-    FoundString, Instruction, ObfuscatedStringHit, Program, Project, RttiReport, ThemeMode,
-    ThemeSemantics,
-};
-use crate::graphs::{
-    expand_tree_node, CallTreeNode, GraphPaneState,
-};
+use crate::graphs::{expand_tree_node, CallTreeNode, GraphPaneState};
 use crate::icons::{m3_icon, m3_linear_progress, M3Icon};
-use crate::listing::{
-    DecodeUiOpts, ListingSearch,
-};
-use crate::menu_actions::{
-    DecompStage, ListingSelection, MemoryHit, TextHit,
-};
+use crate::listing::{DecodeUiOpts, ListingSearch};
+use crate::menu_actions::{DecompStage, ListingSelection, MemoryHit, TextHit};
 use crate::nav::NavHistory;
+use crate::network::NetworkState;
 use crate::panes::{Bookmark, BookmarkKind, PaneKind};
 use crate::register_manager::RegisterManagerState;
-use crate::scripts::{
-    MacropadReplState,
-    ScriptManagerState, TextEditorState,
+use crate::scripts::{MacropadReplState, ScriptManagerState, TextEditorState};
+use eframe::egui::{self, Color32};
+use egui_dock::{DockArea, DockState, Style as DockStyle, TabViewer};
+use ghidrust_core::{
+    analyzer_catalog, set_preferred_bulk_mode, AnalysisRunReport, AnalyzerInfo, AppearanceTheme,
+    BulkScanMode, CommentKind, CryptConstantHit, CryptoCapabilityHit, FoundString, Instruction,
+    ObfuscatedStringHit, Program, Project, RttiReport, ThemeMode, ThemeSemantics,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -84,7 +74,6 @@ pub(crate) fn load_skill_body() -> (String, Option<PathBuf>) {
     (String::new(), None)
 }
 
-
 /// Native window entry used by the `ghidrust-gui` binary.
 pub fn run() -> eframe::Result<()> {
     let title = format!("Ghidrust {} CodeBrowser", env!("CARGO_PKG_VERSION"));
@@ -101,8 +90,6 @@ pub fn run() -> eframe::Result<()> {
         Box::new(|cc| Ok(Box::new(GhidrustApp::new(cc)))),
     )
 }
-
-
 
 /// Configure dialog left-nav section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -586,7 +573,6 @@ impl NewTypeKind {
     }
 }
 
-
 /// Recursively render one Call Tree row.
 ///
 /// The node's `children_loaded` flag is flipped on first expand so callers
@@ -1021,9 +1007,7 @@ impl eframe::App for GhidrustApp {
             }
         }
 
-
         self.draw_side_trees(ctx);
-
 
         // Analysis complete banner (top of frame content)
         if let Some(banner) = self.analysis_done_banner.clone() {
@@ -1032,7 +1016,12 @@ impl eframe::App for GhidrustApp {
                 let primary = Color32::from_rgb(t.primary[0], t.primary[1], t.primary[2]);
                 let ok = Color32::from_rgb(0x4C, 0xAF, 0x50);
                 ui.horizontal(|ui| {
-                    m3_icon(ui, M3Icon::CheckCircle, self.theme_spec().density.icon_md, ok);
+                    m3_icon(
+                        ui,
+                        M3Icon::CheckCircle,
+                        self.theme_spec().density.icon_md,
+                        ok,
+                    );
                     ui.label(egui::RichText::new(banner).color(primary).strong());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Dismiss").clicked() {

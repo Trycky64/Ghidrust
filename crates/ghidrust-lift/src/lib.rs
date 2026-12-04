@@ -737,7 +737,8 @@ fn lift_with_ctx(ctx: &mut LiftCtx, insn: &Instruction) -> Vec<PcodeOp> {
         }
         "xchg" => {
             if parts.len() >= 2 {
-                if let (Some((a, asz)), Some((b, bsz))) = (parse_reg(&parts[0]), parse_reg(&parts[1]))
+                if let (Some((a, asz)), Some((b, bsz))) =
+                    (parse_reg(&parts[0]), parse_reg(&parts[1]))
                 {
                     let sz = asz.min(bsz);
                     let va = a.as_varnode(sz);

@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 ghidrust-core = { workspace = true, features = ["gpu"] }
 ghidrust-decomp = { workspace = true, features = ["gpu"] }
+ghidrust-batch = { workspace = true }
 ghidrust-il2cpp = { workspace = true }
 ghidrust-unity-inventory = { workspace = true }
 ghidrust-types = { workspace = true }

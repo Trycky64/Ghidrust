@@ -249,14 +249,12 @@ pub fn capture_stop(session_id: &str) -> Result<CaptureSessionInfo, CaptureError
                 .filter_map(|f| f.owner.map(|o| (f.flow_id.unwrap_or_default(), o)))
                 .collect::<Vec<(String, Owner)>>();
             let _ = CAPTURE_MAGIC;
-            std::fs::write(
-                path,
-                serde_json::to_vec_pretty(&owners).unwrap_or_default(),
-            )
-            .map_err(|e| CaptureError {
-                code: "io".into(),
-                message: e.to_string(),
-            })?;
+            std::fs::write(path, serde_json::to_vec_pretty(&owners).unwrap_or_default()).map_err(
+                |e| CaptureError {
+                    code: "io".into(),
+                    message: e.to_string(),
+                },
+            )?;
         }
         Ok(s.info.clone())
     })
@@ -325,7 +323,12 @@ mod tests {
         assert_eq!(fl[0].owner.as_ref().unwrap().pid, 99);
         let info = capture_stop(&start.session_id).unwrap();
         assert!(Path::new(info.out_path.as_ref().unwrap()).is_file());
-        assert!(std::fs::metadata(info.out_path.as_ref().unwrap()).unwrap().len() > 0);
+        assert!(
+            std::fs::metadata(info.out_path.as_ref().unwrap())
+                .unwrap()
+                .len()
+                > 0
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -335,7 +338,11 @@ mod tests {
         assert!(!v.is_empty());
         let names: Vec<String> = v
             .iter()
-            .filter_map(|x| x.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+            .filter_map(|x| {
+                x.get("name")
+                    .and_then(|n| n.as_str())
+                    .map(|s| s.to_string())
+            })
             .collect();
         assert!(names.iter().any(|n| n == "replay"), "replay stays listed");
         let os_only: Vec<_> = names.iter().filter(|n| *n != "replay").cloned().collect();
@@ -360,7 +367,10 @@ mod tests {
             iface: Some("no-such-ghidnetcap-iface-xyz".into()),
             ..Default::default()
         }) {
-            Ok(s) => panic!("unknown iface must not start a session (backend={})", s.backend),
+            Ok(s) => panic!(
+                "unknown iface must not start a session (backend={})",
+                s.backend
+            ),
             Err(e) => assert!(
                 e.code == "backend_unavailable" || e.code == "privilege_required",
                 "{}",
@@ -401,7 +411,9 @@ mod tests {
         match res {
             Ok(s) => {
                 let err = capture_pump(&s.session_id);
-                assert!(err.is_err() || capture_status(&s.session_id).unwrap().bytes_written <= 200);
+                assert!(
+                    err.is_err() || capture_status(&s.session_id).unwrap().bytes_written <= 200
+                );
             }
             Err(e) => assert_eq!(e.code, "limit_reached"),
         }

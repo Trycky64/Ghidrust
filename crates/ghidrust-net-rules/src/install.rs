@@ -86,8 +86,11 @@ pub fn set_active_pack(path: &Path, version: &str) -> Result<(), String> {
         version: version.into(),
         path: path.display().to_string(),
     };
-    fs::write(active_ptr_path(&root), serde_json::to_vec_pretty(&ptr).unwrap())
-        .map_err(|e| e.to_string())
+    fs::write(
+        active_ptr_path(&root),
+        serde_json::to_vec_pretty(&ptr).unwrap(),
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn bundled_minimal_rules() -> PathBuf {
@@ -126,9 +129,7 @@ pub fn load_active_ruleset() -> Result<CompiledRuleset, String> {
             if p.is_dir() {
                 p.join("ghidrust.vars")
             } else {
-                p.parent()
-                    .unwrap_or(p)
-                    .join("ghidrust.vars")
+                p.parent().unwrap_or(p).join("ghidrust.vars")
             }
         });
         match vp {
@@ -226,9 +227,10 @@ pub fn install_et_open(opts: InstallOpts) -> Result<InstallReport, String> {
             verify_md5(&archive_bytes, &md5_path)?;
         }
     } else if opts.from_archive.is_none() {
-        let url = opts.url.clone().unwrap_or_else(|| {
-            format!("{ET_OPEN_BASE}/suricata-{version}/emerging.rules.tar.gz")
-        });
+        let url = opts
+            .url
+            .clone()
+            .unwrap_or_else(|| format!("{ET_OPEN_BASE}/suricata-{version}/emerging.rules.tar.gz"));
         let md5_url = format!("{url}.md5");
         match http_get(&md5_url) {
             Ok(sum) => verify_md5_bytes(&archive_bytes, &sum)?,
@@ -286,8 +288,11 @@ pub fn install_et_open(opts: InstallOpts) -> Result<InstallReport, String> {
         version: version.clone(),
         path: dest.display().to_string(),
     };
-    fs::write(active_ptr_path(&root), serde_json::to_vec_pretty(&ptr).unwrap())
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        active_ptr_path(&root),
+        serde_json::to_vec_pretty(&ptr).unwrap(),
+    )
+    .map_err(|e| e.to_string())?;
     Ok(report)
 }
 
@@ -308,7 +313,9 @@ fn verify_md5_bytes(bytes: &[u8], sum_file: &[u8]) -> Result<(), String> {
         return Err("md5 file malformed".into());
     }
     if got != expect {
-        return Err(format!("hash mismatch (got {got}, expected {expect}); pack not activated"));
+        return Err(format!(
+            "hash mismatch (got {got}, expected {expect}); pack not activated"
+        ));
     }
     Ok(())
 }
@@ -360,7 +367,10 @@ fn extract_tar_gz(bytes: &[u8], dest: &Path) -> Result<(), String> {
     for ent in ar.entries().map_err(|e| e.to_string())? {
         let mut ent = ent.map_err(|e| e.to_string())?;
         let path = ent.path().map_err(|e| e.to_string())?.into_owned();
-        if path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        if path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
             continue;
         }
         let out = dest.join(&path);
@@ -381,8 +391,11 @@ fn extract_tar_gz(bytes: &[u8], dest: &Path) -> Result<(), String> {
 /// ET-shaped mini pack used by CI (`--from-archive`).
 pub fn write_mini_et_tree(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir.join("rules")).map_err(|e| e.to_string())?;
-    fs::write(dir.join("LICENSE"), b"ET Open test fixture - not the Proofpoint ruleset\n")
-        .map_err(|e| e.to_string())?;
+    fs::write(
+        dir.join("LICENSE"),
+        b"ET Open test fixture - not the Proofpoint ruleset\n",
+    )
+    .map_err(|e| e.to_string())?;
     fs::write(dir.join("BSD-License.txt"), b"BSD\n").map_err(|e| e.to_string())?;
     fs::write(dir.join("version.txt"), b"mini\n").map_err(|e| e.to_string())?;
     fs::write(
@@ -464,10 +477,20 @@ alert tcp any any -> any any (msg:"ET TEST flowbits"; content:"X"; flowbits:set,
         })
         .unwrap();
         assert!(rep.ok);
-        assert_eq!(rep.loaded, 5, "flowbits skipped, others loaded: {:?}", rep.skip_reasons);
+        assert_eq!(
+            rep.loaded, 5,
+            "flowbits skipped, others loaded: {:?}",
+            rep.skip_reasons
+        );
         assert_eq!(rep.skipped, 1);
-        assert!(rep.skip_reasons.iter().any(|s| s.contains("2000006") && s.contains("flowbits")));
-        assert!(Path::new(&rep.path).join("LICENSE").is_file() || Path::new(&rep.path).join("rules").is_dir());
+        assert!(rep
+            .skip_reasons
+            .iter()
+            .any(|s| s.contains("2000006") && s.contains("flowbits")));
+        assert!(
+            Path::new(&rep.path).join("LICENSE").is_file()
+                || Path::new(&rep.path).join("rules").is_dir()
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -477,7 +500,11 @@ alert tcp any any -> any any (msg:"ET TEST flowbits"; content:"X"; flowbits:set,
         let bytes = tar_gz_dir(&dir).unwrap();
         let arch = dir.join("bad.tar.gz");
         fs::write(&arch, &bytes).unwrap();
-        fs::write(dir.join("bad.tar.gz.md5"), b"00000000000000000000000000000000\n").unwrap();
+        fs::write(
+            dir.join("bad.tar.gz.md5"),
+            b"00000000000000000000000000000000\n",
+        )
+        .unwrap();
         let dest = dir.join("out-bad");
         let err = install_et_open(InstallOpts {
             from_archive: Some(arch.display().to_string()),
@@ -487,7 +514,11 @@ alert tcp any any -> any any (msg:"ET TEST flowbits"; content:"X"; flowbits:set,
         })
         .unwrap_err();
         assert!(err.contains("hash mismatch"), "{err}");
-        assert!(!dest.join("et-open").join("bad").join("import-report.json").is_file());
+        assert!(!dest
+            .join("et-open")
+            .join("bad")
+            .join("import-report.json")
+            .is_file());
         let _ = fs::remove_dir_all(&dir);
     }
 }

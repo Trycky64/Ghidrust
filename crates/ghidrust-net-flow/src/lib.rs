@@ -57,15 +57,18 @@ impl FlowTable {
         let canon = canonicalize(&key);
         let forward = canon == key;
         let now = frame.ts_ms;
-        let e = self.flows.entry(canon.clone()).or_insert_with(|| FlowState {
-            bytes_tx: 0,
-            bytes_rx: 0,
-            first_seen_ms: now,
-            last_seen_ms: now,
-            owner: frame.owner.clone(),
-            c2s: Vec::new(),
-            s2c: Vec::new(),
-        });
+        let e = self
+            .flows
+            .entry(canon.clone())
+            .or_insert_with(|| FlowState {
+                bytes_tx: 0,
+                bytes_rx: 0,
+                first_seen_ms: now,
+                last_seen_ms: now,
+                owner: frame.owner.clone(),
+                c2s: Vec::new(),
+                s2c: Vec::new(),
+            });
         e.last_seen_ms = now;
         if e.owner.is_none() {
             e.owner = frame.owner.clone();

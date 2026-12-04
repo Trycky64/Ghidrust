@@ -70,9 +70,10 @@ impl ReplayBackend {
         if let Some(map) = attr {
             for f in &mut frames {
                 if f.owner.is_none() {
-                    if let Some((_, o)) = map.iter().find(|(k, _)| {
-                        k.contains(&f.src) || k.contains(&f.dst) || k == "*"
-                    }) {
+                    if let Some((_, o)) = map
+                        .iter()
+                        .find(|(k, _)| k.contains(&f.src) || k.contains(&f.dst) || k == "*")
+                    {
                         f.owner = Some(o.clone());
                     }
                 }

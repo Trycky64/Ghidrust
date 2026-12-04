@@ -11,16 +11,12 @@ use crate::decomp_tokens::{
 };
 use crate::dock_tabs::DockTab;
 use crate::events::{EventSource, GhidrustEvent, MutationKind};
-use crate::listing::{
-    reload, reload_for_goto,
-    save_decode_prefs,
-};
+use crate::listing::{reload, reload_for_goto, save_decode_prefs};
 use crate::menu_actions::{
-    decompile_entry_for_va, listing_index_at_or_before, parse_address,
-    parse_hex_pattern, pseudo_c_for_stage, search_instruction_patterns,
-    search_memory, search_program_text, search_scalars, stage0_pseudo_c,
-    stage1_pseudo_c_with_tokens, DecompStage, ListingSelection, TextHit,
-    STAGE0_MAX_INSNS,
+    decompile_entry_for_va, listing_index_at_or_before, parse_address, parse_hex_pattern,
+    pseudo_c_for_stage, search_instruction_patterns, search_memory, search_program_text,
+    search_scalars, stage0_pseudo_c, stage1_pseudo_c_with_tokens, DecompStage, ListingSelection,
+    TextHit, STAGE0_MAX_INSNS,
 };
 use crate::nav::NavLocation;
 use crate::panes::{Bookmark, BookmarkKind, PaneKind};
@@ -32,7 +28,6 @@ use ghidrust_core::{
 use std::collections::{BTreeMap, BTreeSet};
 
 impl GhidrustApp {
-
     /// Default `Window → *` toggles. Everything is available; only well-supported panes
     /// float open by default so users see the full surface but aren't buried.
     pub(crate) fn default_pane_open() -> BTreeMap<PaneKind, bool> {
@@ -1147,8 +1142,11 @@ impl GhidrustApp {
             .map(|i| format!("{:#010x} {}", i.address, i.text()))
             .collect::<Vec<_>>()
             .join("\n");
-        std::fs::write(&path, format!("<html><body><pre>{body}</pre></body></html>"))
-            .map_err(|e| e.to_string())?;
+        std::fs::write(
+            &path,
+            format!("<html><body><pre>{body}</pre></body></html>"),
+        )
+        .map_err(|e| e.to_string())?;
         #[cfg(target_os = "windows")]
         std::process::Command::new("cmd")
             .args(["/C", "start", "", &path.display().to_string()])
@@ -1194,7 +1192,8 @@ impl GhidrustApp {
     /// Tools → VTable Probe: live `process_vtable_probe` when a debug session exists.
     pub fn tools_vtable_probe(&mut self) -> Result<String, String> {
         let Some(sid) = self.debugger.session.as_ref().map(|s| s.session_id.clone()) else {
-            let msg = "VTable Probe: no debug session (attach or launch a process first)".to_string();
+            let msg =
+                "VTable Probe: no debug session (attach or launch a process first)".to_string();
             self.status = msg.clone();
             self.show_tools_dialog = true;
             self.tools_dialog_title = "VTable Probe".into();
@@ -1287,12 +1286,14 @@ impl GhidrustApp {
             .ok_or_else(|| "no program loaded".to_string())?;
         prog.edits.set_register(name, value);
         self.register_manager.values.retain(|r| r.register != name);
-        self.register_manager.values.push(crate::register_manager::RegisterValueRow {
-            register: name.into(),
-            start_va: 0,
-            end_va: u64::MAX,
-            value: value.into(),
-        });
+        self.register_manager
+            .values
+            .push(crate::register_manager::RegisterValueRow {
+                register: name.into(),
+                start_va: 0,
+                end_va: u64::MAX,
+                value: value.into(),
+            });
         self.status = format!("Register {name} = {value} (persisted on program)");
         self.log(self.status.clone());
         Ok(())
@@ -1307,7 +1308,11 @@ impl GhidrustApp {
         self.text_hits = self
             .xrefs_to_va(va)
             .into_iter()
-            .map(|x| TextHit { kind: "xref", va: Some(x.from), text: format!("{:#x} → {:#x}", x.from, x.to) })
+            .map(|x| TextHit {
+                kind: "xref",
+                va: Some(x.from),
+                text: format!("{:#x} → {:#x}", x.from, x.to),
+            })
             .collect();
         self.memory_hits.clear();
         self.show_search_results = true;
@@ -1317,35 +1322,65 @@ impl GhidrustApp {
 
     pub(crate) fn navigate_next_listing(&mut self, undefined_only: bool) {
         let current = self.listing_focus_va.unwrap_or(0);
-        let next = self.listing.iter().find(|i| {
-            i.address > current && (!undefined_only || i.mnemonic.eq_ignore_ascii_case("db"))
-        }).map(|i| i.address);
+        let next = self
+            .listing
+            .iter()
+            .find(|i| {
+                i.address > current && (!undefined_only || i.mnemonic.eq_ignore_ascii_case("db"))
+            })
+            .map(|i| i.address);
         if let Some(va) = next {
             let _ = self.goto_address_str(&format!("{va:#x}"));
         } else {
-            self.status = if undefined_only { "No next undefined byte in listing" } else { "No next data item in listing" }.into();
+            self.status = if undefined_only {
+                "No next undefined byte in listing"
+            } else {
+                "No next data item in listing"
+            }
+            .into();
             self.log_warn(self.status.clone());
         }
     }
 
     pub(crate) fn select_focus_range(&mut self, label: &str) {
-        let Some(va) = self.listing_focus_va else { self.status = "Select a listing address first".into(); return; };
+        let Some(va) = self.listing_focus_va else {
+            self.status = "Select a listing address first".into();
+            return;
+        };
         let index = listing_index_at_or_before(&self.listing, va).unwrap_or(0);
         self.push_selection_undo();
-        self.listing_selection = ListingSelection { start: Some(index), end: Some(index) };
+        self.listing_selection = ListingSelection {
+            start: Some(index),
+            end: Some(index),
+        };
         self.status = format!("Selected {label} at {va:#x}");
         self.log(self.status.clone());
     }
 
     pub(crate) fn select_xrefs(&mut self, forward: bool) {
-        let Some(va) = self.listing_focus_va else { self.status = "Select a listing address first".into(); return; };
-        let refs = if forward { self.xrefs_from_va(va) } else { self.xrefs_to_va(va) };
-        self.text_hits = refs.iter().map(|r| TextHit {
-            kind: "xref", va: Some(if forward { r.to } else { r.from }),
-            text: format!("{:#x} {} {:#x}", r.from, r.kind, r.to),
-        }).collect();
+        let Some(va) = self.listing_focus_va else {
+            self.status = "Select a listing address first".into();
+            return;
+        };
+        let refs = if forward {
+            self.xrefs_from_va(va)
+        } else {
+            self.xrefs_to_va(va)
+        };
+        self.text_hits = refs
+            .iter()
+            .map(|r| TextHit {
+                kind: "xref",
+                va: Some(if forward { r.to } else { r.from }),
+                text: format!("{:#x} {} {:#x}", r.from, r.kind, r.to),
+            })
+            .collect();
         self.show_search_results = true;
-        self.status = format!("{} {} reference(s)", self.text_hits.len(), if forward { "forward" } else { "backward" });
+        self.status = format!(
+            "{} {} reference(s)",
+            self.text_hits.len(),
+            if forward { "forward" } else { "backward" }
+        );
         self.log(self.status.clone());
     }
 
@@ -1658,7 +1693,12 @@ impl GhidrustApp {
     }
 
     /// Write MCP/skill/context and spawn the real Grok TUI in the PTY pane.
-    pub(crate) fn start_grok_pty(&mut self, cols: u16, rows: u16, ctx: egui::Context) -> Result<(), String> {
+    pub(crate) fn start_grok_pty(
+        &mut self,
+        cols: u16,
+        rows: u16,
+        ctx: egui::Context,
+    ) -> Result<(), String> {
         self.grok_pane.last_error = None;
         let bin = self.grok_pane.grok_bin.clone().ok_or_else(|| {
             "grok binary not installed — click 'Install Grok Build…' first".to_string()
@@ -1750,22 +1790,23 @@ impl GhidrustApp {
         match ghidrust_decomp::gpu_decompile_to_file(prog, Some(entry), &dump_path, max_bytes) {
             Ok(rep) => {
                 let preview: String = rep.pseudo_c.chars().take(4000).collect();
-                self.tool_panes.gpu_decompile.summary = Some(crate::tool_panes::GpuDecompileSummary {
-                    backend: rep.backend,
-                    device: rep.device,
-                    entry: rep.entry,
-                    name: rep.name,
-                    ms: rep.ms,
-                    device_ms: rep.device_ms,
-                    pcie_upload_ms: rep.pcie_upload_ms,
-                    pcie_download_ms: rep.pcie_download_ms,
-                    mid_pipeline_host_reads: rep.mid_pipeline_host_reads,
-                    dump_path: rep.dump_path,
-                    dump_bytes: rep.dump_bytes,
-                    ir_count: rep.ir_count,
-                    block_count: rep.block_count,
-                    pseudo_c_preview: preview,
-                });
+                self.tool_panes.gpu_decompile.summary =
+                    Some(crate::tool_panes::GpuDecompileSummary {
+                        backend: rep.backend,
+                        device: rep.device,
+                        entry: rep.entry,
+                        name: rep.name,
+                        ms: rep.ms,
+                        device_ms: rep.device_ms,
+                        pcie_upload_ms: rep.pcie_upload_ms,
+                        pcie_download_ms: rep.pcie_download_ms,
+                        mid_pipeline_host_reads: rep.mid_pipeline_host_reads,
+                        dump_path: rep.dump_path,
+                        dump_bytes: rep.dump_bytes,
+                        ir_count: rep.ir_count,
+                        block_count: rep.block_count,
+                        pseudo_c_preview: preview,
+                    });
                 self.tool_panes.gpu_decompile.resolve = Some(resolve);
                 self.log(format!(
                     "GPU Decompile · {:#x} · backend={}",

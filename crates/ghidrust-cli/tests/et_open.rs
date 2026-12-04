@@ -54,13 +54,7 @@ fn cli_from_archive_then_detect_gate_php() {
     assert_eq!(v["skipped"].as_u64().unwrap(), 1, "{v}");
     let http = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/et-http-gate.bin");
     let det = Command::new(bin())
-        .args([
-            "net",
-            "detect",
-            "--pcap",
-            http.to_str().unwrap(),
-            "-json",
-        ])
+        .args(["net", "detect", "--pcap", http.to_str().unwrap(), "-json"])
         .env("GHIDRUST_RULES_DIR", dest.display().to_string())
         .output()
         .expect("detect");
@@ -76,4 +70,3 @@ fn cli_from_archive_then_detect_gate_php() {
         "{dv}"
     );
 }
-

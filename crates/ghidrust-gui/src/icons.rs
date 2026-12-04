@@ -2,8 +2,8 @@
 //! Source paths: https://github.com/google/material-design-icons (Apache-2.0).
 //! No emoji. No extra icon crates — paths are inlined and stroked/filled via Painter.
 
-use ghidrust_core::FibScale;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use ghidrust_core::FibScale;
 
 /// Material Icons 24dp viewBox.
 const VB: f32 = 24.0;

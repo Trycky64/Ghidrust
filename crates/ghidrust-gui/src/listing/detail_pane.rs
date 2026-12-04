@@ -1,7 +1,7 @@
 //! Instruction detail pane .
 
-use ghidrust_core::ghidrust_decode::{group_name, insn_name, reg_name};
 use ghidrust_core::ghidrust_decode::Operand;
+use ghidrust_core::ghidrust_decode::{group_name, insn_name, reg_name};
 use ghidrust_core::{Arch, Instruction};
 
 pub fn ui_detail_pane(ui: &mut egui::Ui, insn: &Instruction, arch: Arch) {
@@ -145,4 +145,3 @@ fn format_operand(arch: Arch, op: &Operand) -> String {
         Operand::Invalid => "invalid".into(),
     }
 }
-

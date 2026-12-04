@@ -14,10 +14,10 @@ use ghidrust_core::{
     calls_callees, collect_callsite_hints, collect_strings_bytes, collect_strings_opts,
     create_function, disassemble_range_opts, filter_imports, inventory_pe_dir, list_artifacts,
     list_tree, live_process_info_json, load_path, load_path_opts, process_attach_opts,
-    process_break_clear, process_break_list, process_break_set,
-    process_continue, process_detach, process_export_snapshot, process_launch, process_list,
-    process_modules, process_pause, process_read, process_regions, process_resolve, process_resume,
-    process_scan_mem, process_stack, process_step_into, process_step_out, process_step_over,
+    process_break_clear, process_break_list, process_break_set, process_continue, process_detach,
+    process_export_snapshot, process_launch, process_list, process_modules, process_pause,
+    process_read, process_regions, process_resolve, process_resume, process_scan_mem,
+    process_stack, process_step_into, process_step_out, process_step_over,
     process_thread_context_get, process_thread_context_set, process_threads, process_vtable_probe,
     process_wait, process_watch_expr, recover_rtti, resolve_function, rtti_query, run_analyzers,
     scan_ascii_strings_bulk, scan_printable_runs_gpu_or_fallback, scan_printable_runs_parallel,
@@ -263,6 +263,7 @@ fn main() -> ExitCode {
         "artifact" => friction::cmd_artifact(&args[1..], json_mode),
         "process" => friction::cmd_process(&args[1..], json_mode),
         "net" => net_cmds::cmd_net(&args[1..], json_mode),
+        "batch-decompile" => cmd_batch_decompile(&args[1..], json_mode),
         "bulk-bench" => cmd_bulk_bench(&args[1..], json_mode),
         "decompile" => cmd_decompile(&args[1..], json_mode),
         "decompile-bench" => cmd_decompile_bench(&args[1..], json_mode),
@@ -333,6 +334,9 @@ fn print_help() {
            ghidrust rtti <path> [--filter|--name|--exact] [--match MODE] [--json]\n\
            ghidrust analyzers [--json]\n\
            ghidrust analyze <path> [--analyzers a,b | --analyzer NAME ...] [--gpu] [--json]\n\
+           ghidrust batch-decompile <path> [--workers N] [--memory-budget-gb N] [--output DIR]\n\
+                     [--checkpoint FILE] [--stage1] [--format jsonl|c] [--resume]\n\
+                     [--min-function-size N] [--max-functions N] [--json]\n\
            ghidrust bulk-bench <path> [--json]   # seq vs parallel vs GPU/fallback timings\n\
            ghidrust decompile <path> [--addr HEX] [--count N] [--stage0|--stage05|--stage1]\n\
              (Stage-1 default: expression-folded typed C; --json → folded_temps/token_count/goto_rate)\n\
@@ -1867,6 +1871,100 @@ fn cmd_rtti(args: &[String], json: bool) -> ExitCode {
         }
         Err(e) => {
             eprintln!("error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_batch_decompile(args: &[String], json: bool) -> ExitCode {
+    let path = match args.first() {
+        Some(p) => PathBuf::from(p),
+        None => {
+            eprintln!(
+                "usage: ghidrust batch-decompile <path> [--workers N] [--memory-budget-gb N]\n\
+                 [--output DIR] [--checkpoint FILE] [--stage1] [--format jsonl|c]\n\
+                 [--resume] [--min-function-size N] [--max-functions N] [--json]"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    let mut config = ghidrust_batch::BatchConfig::default();
+    config.binary_path = path;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--workers" | "-workers" if i + 1 < args.len() => {
+                config.workers = args[i + 1].parse().unwrap_or(0);
+                i += 2;
+            }
+            "--memory-budget-gb" | "-memory-budget-gb" if i + 1 < args.len() => {
+                config.memory_budget_gb = args[i + 1].parse().unwrap_or(24.0);
+                i += 2;
+            }
+            "--output" | "-output" | "-out" if i + 1 < args.len() => {
+                config.output_dir = PathBuf::from(&args[i + 1]);
+                i += 2;
+            }
+            "--checkpoint" | "-checkpoint" if i + 1 < args.len() => {
+                config.checkpoint_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--stage1" | "-stage1" => {
+                config.stage1 = true;
+                i += 1;
+            }
+            "--format" | "-format" if i + 1 < args.len() => {
+                config.format = ghidrust_batch::OutputFormat::from_str(&args[i + 1])
+                    .unwrap_or(ghidrust_batch::OutputFormat::Jsonl);
+                i += 2;
+            }
+            "--resume" | "-resume" => {
+                config.resume = true;
+                i += 1;
+            }
+            "--min-function-size" | "-min-function-size" if i + 1 < args.len() => {
+                config.filter.min_function_size = args[i + 1].parse().unwrap_or(0);
+                i += 2;
+            }
+            "--max-functions" | "-max-functions" if i + 1 < args.len() => {
+                config.filter.max_functions = args[i + 1].parse().unwrap_or(0);
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+    let engine = ghidrust_batch::BatchEngine::new(config);
+    match engine.run() {
+        Ok(result) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&result).unwrap_or_default()
+                );
+            } else {
+                eprintln!(
+                    "[batch] Summary: {} attempted, {} succeeded, {} failed\n\
+                     [batch] Throughput: {:.1} fn/s, peak committed: {:.0} MB\n\
+                     [batch] Wall time: {:.1}s",
+                    result.attempted,
+                    result.succeeded,
+                    result.failed,
+                    result.throughput_fn_per_sec,
+                    result.peak_committed_mb,
+                    result.total_wall_ms / 1000.0,
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({ "ok": false, "error": e })).unwrap()
+                );
+            } else {
+                eprintln!("batch-decompile error: {e}");
+            }
             ExitCode::FAILURE
         }
     }
@@ -4728,7 +4826,10 @@ fn call_tool(params: &Value) -> Result<String, String> {
                 .get("session_id")
                 .and_then(|p| p.as_str())
                 .ok_or_else(|| "missing arguments.session_id".to_string())?;
-            let tid = args.get("thread_id").and_then(|t| t.as_u64()).map(|t| t as u32);
+            let tid = args
+                .get("thread_id")
+                .and_then(|t| t.as_u64())
+                .map(|t| t as u32);
             process_step_into(sid, tid)?;
             Ok(serde_json::to_string_pretty(&json!({"ok": true})).unwrap())
         }
@@ -4737,7 +4838,10 @@ fn call_tool(params: &Value) -> Result<String, String> {
                 .get("session_id")
                 .and_then(|p| p.as_str())
                 .ok_or_else(|| "missing arguments.session_id".to_string())?;
-            let tid = args.get("thread_id").and_then(|t| t.as_u64()).map(|t| t as u32);
+            let tid = args
+                .get("thread_id")
+                .and_then(|t| t.as_u64())
+                .map(|t| t as u32);
             process_step_over(sid, tid)?;
             Ok(serde_json::to_string_pretty(&json!({"ok": true})).unwrap())
         }
@@ -4746,7 +4850,10 @@ fn call_tool(params: &Value) -> Result<String, String> {
                 .get("session_id")
                 .and_then(|p| p.as_str())
                 .ok_or_else(|| "missing arguments.session_id".to_string())?;
-            let tid = args.get("thread_id").and_then(|t| t.as_u64()).map(|t| t as u32);
+            let tid = args
+                .get("thread_id")
+                .and_then(|t| t.as_u64())
+                .map(|t| t as u32);
             process_step_out(sid, tid)?;
             Ok(serde_json::to_string_pretty(&json!({"ok": true})).unwrap())
         }
@@ -4826,10 +4933,7 @@ fn call_tool(params: &Value) -> Result<String, String> {
                     .get("module")
                     .and_then(|m| m.as_str())
                     .map(|s| s.to_string()),
-                max_hits: args
-                    .get("max_hits")
-                    .and_then(|m| m.as_u64())
-                    .unwrap_or(256) as usize,
+                max_hits: args.get("max_hits").and_then(|m| m.as_u64()).unwrap_or(256) as usize,
                 diff_wait_ms: args.get("diff_wait_ms").and_then(|d| d.as_u64()),
                 ..ScanOpts::default()
             };
@@ -4862,10 +4966,7 @@ fn call_tool(params: &Value) -> Result<String, String> {
                     .and_then(|a| a.as_str())
                     .ok_or_else(|| "missing arguments.addr".to_string())?,
             )?;
-            let max_slots = args
-                .get("max_slots")
-                .and_then(|m| m.as_u64())
-                .unwrap_or(32) as usize;
+            let max_slots = args.get("max_slots").and_then(|m| m.as_u64()).unwrap_or(32) as usize;
             let r = process_vtable_probe(sid, addr, max_slots)?;
             Ok(serde_json::to_string_pretty(&r).unwrap())
         }

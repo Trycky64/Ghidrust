@@ -10,7 +10,7 @@ pub fn parse_shares(data: &[u8]) -> Option<Vec<String>> {
             }
         }
     }
-    // UTF-16LE scan for \\ 
+    // UTF-16LE scan for \\
     let mut i = 0;
     while i + 3 < data.len() {
         if data[i] == b'\\' && data[i + 1] == 0 && data[i + 2] == b'\\' && data[i + 3] == 0 {

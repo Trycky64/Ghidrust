@@ -33,10 +33,7 @@ impl ProgramDiff {
     }
 
     pub fn render(&self) -> String {
-        let mut s = format!(
-            "diff {} vs {}\n",
-            self.left_name, self.right_name
-        );
+        let mut s = format!("diff {} vs {}\n", self.left_name, self.right_name);
         if self.is_count_only() {
             s.push_str("no section/function/byte differences\n");
             return s;
@@ -54,10 +51,16 @@ impl ProgramDiff {
             s.push_str(&format!("+ function {n}\n"));
         }
         for d in self.byte_diffs.iter().take(64) {
-            s.push_str(&format!("  {:#x}: {:02x} -> {:02x}\n", d.va, d.left, d.right));
+            s.push_str(&format!(
+                "  {:#x}: {:02x} -> {:02x}\n",
+                d.va, d.left, d.right
+            ));
         }
         if self.byte_diffs.len() > 64 {
-            s.push_str(&format!("  … {} more byte diffs\n", self.byte_diffs.len() - 64));
+            s.push_str(&format!(
+                "  … {} more byte diffs\n",
+                self.byte_diffs.len() - 64
+            ));
         }
         s
     }
@@ -142,11 +145,7 @@ mod tests {
             }
         }
         let d = diff_programs(&left, &right);
-        assert!(
-            !d.is_count_only(),
-            "expected real diff, got {}",
-            d.render()
-        );
+        assert!(!d.is_count_only(), "expected real diff, got {}", d.render());
         let text = d.render();
         assert!(
             text.contains("function") || text.contains("0x") || text.contains("section"),

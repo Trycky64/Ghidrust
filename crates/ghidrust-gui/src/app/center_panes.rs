@@ -2,32 +2,22 @@
 //!
 //! Extracted per demonolith Wave 5.
 
-use ghidrust_core::FibScale;
-use crate::layout_tokens::{FieldWidth, WinTier};
-use super::{
-    first_address_hint, first_scalar_hint, token_style, GhidrustApp,
-    NewTypeKind,
-};
-use crate::decrypt_ui::DecryptTab;
+use super::{first_address_hint, first_scalar_hint, token_style, GhidrustApp, NewTypeKind};
 use crate::decomp_tokens::TokenKind;
+use crate::decrypt_ui::DecryptTab;
 use crate::events::{EventSource, GhidrustEvent};
 use crate::icons::status_badge;
-use crate::listing::{
-    listing_matches, ui_search_bar, ui_toolbar, ListingRow,
-    ToolbarAction,
-};
-use crate::menu_actions::{
-    parse_address, DecompStage,
-    ListingSelection,
-};
+use crate::layout_tokens::{FieldWidth, WinTier};
+use crate::listing::{listing_matches, ui_search_bar, ui_toolbar, ListingRow, ToolbarAction};
+use crate::menu_actions::{parse_address, DecompStage, ListingSelection};
 use crate::nav::NavLocation;
 use crate::panes::{BookmarkKind, PaneKind};
 use eframe::egui::{self, Color32};
-use ghidrust_core::{CommentKind, BUILTIN_TYPES, ThemeDensity};
+use ghidrust_core::FibScale;
+use ghidrust_core::{CommentKind, ThemeDensity, BUILTIN_TYPES};
 use std::collections::BTreeMap;
 
 impl GhidrustApp {
-
     pub(crate) fn ui_overview(&mut self, ui: &mut egui::Ui) {
         let t = self.tokens();
         let primary = Color32::from_rgb(t.primary[0], t.primary[1], t.primary[2]);
@@ -1360,7 +1350,11 @@ impl GhidrustApp {
                         .listing
                         .iter()
                         .find(|i| i.address == va)
-                        .and_then(|i| crate::menu_actions::extract_scalars(&i.operands).first().copied())
+                        .and_then(|i| {
+                            crate::menu_actions::extract_scalars(&i.operands)
+                                .first()
+                                .copied()
+                        })
                         .map(|v| format!("{v}"))
                         .unwrap_or_default();
                     self.show_equate_dialog = true;

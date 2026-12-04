@@ -30,7 +30,15 @@ impl AlertBuffer {
     pub fn list(&self, max: Option<usize>) -> Vec<Alert> {
         let g = self.alerts.lock().unwrap();
         match max {
-            Some(n) => g.iter().rev().take(n).cloned().collect::<Vec<_>>().into_iter().rev().collect(),
+            Some(n) => g
+                .iter()
+                .rev()
+                .take(n)
+                .cloned()
+                .collect::<Vec<_>>()
+                .into_iter()
+                .rev()
+                .collect(),
             None => g.clone(),
         }
     }
@@ -155,7 +163,9 @@ fn proto_matches(rule: &Rule, proto: &str) -> bool {
     }
     // alert http/tls stored as tcp; dns as udp
     match rule.l7.as_deref() {
-        Some("http") | Some("tls") => proto.eq_ignore_ascii_case("tcp") || proto.eq_ignore_ascii_case("http"),
+        Some("http") | Some("tls") => {
+            proto.eq_ignore_ascii_case("tcp") || proto.eq_ignore_ascii_case("http")
+        }
         Some("dns") => proto.eq_ignore_ascii_case("udp") || proto.eq_ignore_ascii_case("dns"),
         _ => false,
     }
@@ -178,7 +188,25 @@ fn header_matches_frame(rule: &Rule, f: &Frame) -> bool {
 }
 
 fn service_port(p: u16) -> bool {
-    matches!(p, 21 | 22 | 25 | 53 | 80 | 110 | 143 | 443 | 465 | 587 | 993 | 995 | 8000 | 8008 | 8080 | 8443 | 8888)
+    matches!(
+        p,
+        21 | 22
+            | 25
+            | 53
+            | 80
+            | 110
+            | 143
+            | 443
+            | 465
+            | 587
+            | 993
+            | 995
+            | 8000
+            | 8008
+            | 8080
+            | 8443
+            | 8888
+    )
 }
 
 fn flow_ok(rule: &Rule, f: &Frame) -> bool {
@@ -312,10 +340,25 @@ pub fn synthesize_rule_for_frame(f: &Frame) -> Result<String, String> {
         return Err("empty content snippet".into());
     }
     let sid = 2_000_000u32
-        + (f.payload.iter().fold(0u32, |a, b| a.wrapping_mul(16777619) ^ (*b as u32)) % 900_000);
-    let proto = if f.proto.is_empty() { "any" } else { f.proto.as_str() };
-    let src = if f.src.is_empty() { "any".into() } else { f.src.clone() };
-    let dst = if f.dst.is_empty() { "any".into() } else { f.dst.clone() };
+        + (f.payload
+            .iter()
+            .fold(0u32, |a, b| a.wrapping_mul(16777619) ^ (*b as u32))
+            % 900_000);
+    let proto = if f.proto.is_empty() {
+        "any"
+    } else {
+        f.proto.as_str()
+    };
+    let src = if f.src.is_empty() {
+        "any".into()
+    } else {
+        f.src.clone()
+    };
+    let dst = if f.dst.is_empty() {
+        "any".into()
+    } else {
+        f.dst.clone()
+    };
     let sport = if f.src_port == 0 {
         "any".into()
     } else {
@@ -377,12 +420,13 @@ fn find_pattern(hay: &[u8], needle: &[u8], nocase: bool) -> Option<usize> {
     }
     if nocase {
         let pat: Vec<u8> = needle.iter().map(|b| b.to_ascii_lowercase()).collect();
-        hay.windows(pat.len()).position(|w| {
-            w.iter()
-                .zip(pat.iter())
-                .all(|(a, b)| a.to_ascii_lowercase() == *b)
-        })
-        .map(|i| i + pat.len())
+        hay.windows(pat.len())
+            .position(|w| {
+                w.iter()
+                    .zip(pat.iter())
+                    .all(|(a, b)| a.to_ascii_lowercase() == *b)
+            })
+            .map(|i| i + pat.len())
     } else {
         hay.windows(needle.len())
             .position(|w| w == needle)
@@ -503,7 +547,14 @@ mod tests {
         let alerts = detect_frames(&frames, &rules, &[]).unwrap();
         assert!(!alerts.is_empty());
         assert_eq!(alerts[0].sid, 1000001);
-        assert!(alerts[0].owner.as_ref().unwrap().image_path.as_ref().unwrap().contains("sample"));
+        assert!(alerts[0]
+            .owner
+            .as_ref()
+            .unwrap()
+            .image_path
+            .as_ref()
+            .unwrap()
+            .contains("sample"));
     }
 
     #[test]
@@ -610,11 +661,17 @@ drop tcp any any -> any any (msg:"block"; content:"BADBAD"; sid:2002;)"#,
         assert!(!rules.rules.is_empty());
         let pat = &rules.rules[0].contents[0].pattern;
         assert!(
-            frames[0].payload.windows(pat.len()).any(|w| w == pat.as_slice()),
+            frames[0]
+                .payload
+                .windows(pat.len())
+                .any(|w| w == pat.as_slice()),
             "pattern {pat:?} not a substring of payload"
         );
         let alerts = detect_frames(&frames, &rules, &[]).expect("detect");
-        assert!(!alerts.is_empty(), "synthesized rule must match originating HTTP frame");
+        assert!(
+            !alerts.is_empty(),
+            "synthesized rule must match originating HTTP frame"
+        );
         assert_eq!(alerts[0].sid, rules.rules[0].sid);
     }
 
@@ -788,10 +845,9 @@ alert tls any any -> any any (msg:"sni"; tls.sni; content:"evil.example"; sid:20
     fn detect_does_not_spawn_external_analyzer() {
         // Structural guarantee: this crate has no Command::new for foreign analyzers.
         // Runtime check: detection completes in-process.
-        let rules = compile_rules_text(
-            r#"alert tcp any any -> any any (msg:"x"; content:"ZZ"; sid:9;)"#,
-        )
-        .unwrap();
+        let rules =
+            compile_rules_text(r#"alert tcp any any -> any any (msg:"x"; content:"ZZ"; sid:9;)"#)
+                .unwrap();
         let frames = vec![Frame {
             ts_ms: 0,
             proto: "tcp".into(),

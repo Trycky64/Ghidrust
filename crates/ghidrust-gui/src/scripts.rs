@@ -6,11 +6,9 @@
 //! - **MCP REPL** — line-oriented `tool_name` / `tool_name {json}` → MCP/CLI.
 
 use crate::layout_tokens::FieldWidth;
-use ghidrust_core::ThemeDensity;
-use crate::mcp_host::{
-    invoke_tool, invoke_tool_with_session, parse_tool_line, McpStdioSession,
-};
+use crate::mcp_host::{invoke_tool, invoke_tool_with_session, parse_tool_line, McpStdioSession};
 use eframe::egui::{self, Color32, Ui};
+use ghidrust_core::ThemeDensity;
 use serde_json::json;
 use std::path::PathBuf;
 

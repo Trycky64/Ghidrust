@@ -1,8 +1,8 @@
 //! Dig playbook compilation and offline / closed-loop execution.
 
 use ghidrust_core::{
-    envelope_or_spill, extract_iocs, filter_imports, load_path, run_analyzers, xrefs_to_string_filter,
-    DEFAULT_PREVIEW_LIMIT,
+    envelope_or_spill, extract_iocs, filter_imports, load_path, run_analyzers,
+    xrefs_to_string_filter, DEFAULT_PREVIEW_LIMIT,
 };
 use ghidrust_net_schema::{
     Alert, ClosedLoopConfig, DigFinding, DigJob, DigPlan, DigResult, DigStep, NetHint,
@@ -242,7 +242,9 @@ pub fn execute_closed_loop(
 
     // Bound decompile-oriented findings to configured limit.
     if result.findings.len() > cfg.auto_decompile_limit.saturating_add(8) {
-        result.findings.truncate(cfg.auto_decompile_limit.saturating_add(8));
+        result
+            .findings
+            .truncate(cfg.auto_decompile_limit.saturating_add(8));
     }
 
     let job_id = format!(
@@ -291,7 +293,9 @@ mod tests {
         let tools: Vec<_> = plan.steps.iter().map(|s| s.tool.as_str()).collect();
         assert!(tools.contains(&"load"));
         assert!(tools.contains(&"analyze"));
-        assert!(tools.iter().any(|t| t.contains("string") || *t == "search_strings"));
+        assert!(tools
+            .iter()
+            .any(|t| t.contains("string") || *t == "search_strings"));
         assert!(plan.steps.len() >= 3);
         let golden = serde_json::to_value(&plan).unwrap();
         assert!(golden["steps"].as_array().unwrap().len() >= 3);

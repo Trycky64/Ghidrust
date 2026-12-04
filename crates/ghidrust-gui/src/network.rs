@@ -4,19 +4,15 @@
 //! Panes call `ghidrust-net-*` (same APIs as CLI/MCP). Not a packet browser.
 
 use crate::layout_tokens::{FieldWidth, WinTier};
-use crate::network_job::{
-    NetWorkerKind, NetWorkerMsg, NetWorkerPayload, NetworkJob,
-};
-use ghidrust_core::ThemeDensity;
+use crate::network_job::{NetWorkerKind, NetWorkerMsg, NetWorkerPayload, NetworkJob};
 use eframe::egui::{self, Color32, RichText, Ui};
+use ghidrust_core::ThemeDensity;
 use ghidrust_net_attr::{list_connections, owner_for_pid, ConnFilter};
 use ghidrust_net_capture::{
     capture_start, capture_status, capture_stop, flows, list_interfaces, read_frames,
     CaptureStartRequest,
 };
-use ghidrust_net_correlate::{
-    compile_playbook, execute_closed_loop, execute_playbook_offline,
-};
+use ghidrust_net_correlate::{compile_playbook, execute_closed_loop, execute_playbook_offline};
 use ghidrust_net_detect::{detect_capture_file, inline_block_allowed, last_alerts, load_rules};
 use ghidrust_net_parse::extract_pivots;
 use ghidrust_net_rules::{
@@ -395,28 +391,21 @@ impl NetworkState {
                         self.focus_tab(NetworkPane::Alerts);
                         self.status = format!("Detect: {} alert(s)", self.alerts.len());
                     }
-                    (
-                        NetWorkerKind::Pivots,
-                        NetWorkerPayload::Pivots { pivots, dig_host },
-                    ) => {
+                    (NetWorkerKind::Pivots, NetWorkerPayload::Pivots { pivots, dig_host }) => {
                         self.pivots = pivots;
                         if let Some(h) = dig_host {
                             self.dig_host = h;
                         }
                         self.status = "Pivots extracted".into();
                     }
-                    (
-                        NetWorkerKind::ConnectionsRefresh,
-                        NetWorkerPayload::Connections { rows },
-                    ) => {
+                    (NetWorkerKind::ConnectionsRefresh, NetWorkerPayload::Connections { rows }) => {
                         self.connections = rows;
                         self.selected_conn = None;
                         self.selected_owner = None;
                         self.status = format!("Connections: {}", self.connections.len());
                     }
                     _ => {
-                        self.last_error =
-                            Some("network worker payload kind mismatch".into());
+                        self.last_error = Some("network worker payload kind mismatch".into());
                     }
                 }
                 self.network_job = None;
@@ -473,7 +462,12 @@ impl NetworkState {
     }
 
     pub fn status_line(&self) -> String {
-        let cap = if self.session_info.as_ref().map(|s| s.running).unwrap_or(false) {
+        let cap = if self
+            .session_info
+            .as_ref()
+            .map(|s| s.running)
+            .unwrap_or(false)
+        {
             "capture:running"
         } else if self.session_id.is_some() {
             "capture:stopped"
@@ -484,7 +478,11 @@ impl NetworkState {
         let n_conn = self.connections.len();
         format!(
             "{} · {} · alerts={} · conns={} · {}",
-            self.status, cap, n_alert, n_conn, self.active_tab.short_title()
+            self.status,
+            cap,
+            n_alert,
+            n_conn,
+            self.active_tab.short_title()
         )
     }
 
@@ -592,8 +590,7 @@ impl NetworkState {
         });
         self.focus_tab(NetworkPane::Dig);
         let Some(path) = path else {
-            self.last_error =
-                Some("Alert has no owner path — set Dig path then Dig again".into());
+            self.last_error = Some("Alert has no owner path — set Dig path then Dig again".into());
             return;
         };
         // apply_hint already cleared dig outputs; keep them clear until the worker finishes.
@@ -651,7 +648,11 @@ impl NetworkState {
     pub fn refresh_ifaces(&mut self) {
         self.ifaces = list_interfaces()
             .into_iter()
-            .filter_map(|v| v.get("name").and_then(|n| n.as_str()).map(|s| s.to_string()))
+            .filter_map(|v| {
+                v.get("name")
+                    .and_then(|n| n.as_str())
+                    .map(|s| s.to_string())
+            })
             .collect();
         if self.ifaces.is_empty() {
             self.ifaces = vec!["loopback".into(), "replay".into()];
@@ -776,7 +777,10 @@ impl NetworkState {
     }
 
     /// Same install function as `ghidrust net rules update et-open --from-archive`.
-    pub fn install_et_open_from_archive(&mut self, archive: &Path) -> Result<ghidrust_net_rules::InstallReport, String> {
+    pub fn install_et_open_from_archive(
+        &mut self,
+        archive: &Path,
+    ) -> Result<ghidrust_net_rules::InstallReport, String> {
         let dest = ghidrust_net_rules::user_rules_root();
         let rep = install_et_open(InstallOpts {
             from_archive: Some(archive.display().to_string()),
@@ -867,10 +871,7 @@ impl NetworkState {
                     .cmp(&a.severity)
                     .then(b.timestamp_ms.cmp(&a.timestamp_ms))
             });
-            Ok((
-                NetWorkerKind::Detect,
-                NetWorkerPayload::Detect { alerts },
-            ))
+            Ok((NetWorkerKind::Detect, NetWorkerPayload::Detect { alerts }))
         }) {
             self.last_error = Some(e);
         }
@@ -890,7 +891,11 @@ impl NetworkState {
 
     pub fn refresh_alerts_from_buffer(&mut self) {
         let mut alerts = last_alerts(Some(256));
-        alerts.sort_by(|a, b| b.severity.cmp(&a.severity).then(b.timestamp_ms.cmp(&a.timestamp_ms)));
+        alerts.sort_by(|a, b| {
+            b.severity
+                .cmp(&a.severity)
+                .then(b.timestamp_ms.cmp(&a.timestamp_ms))
+        });
         // Always replace — keeping old rows when the buffer is empty hid a second refresh.
         self.alerts = alerts;
         self.selected_alert = None;
@@ -971,11 +976,7 @@ impl NetworkState {
     pub fn export_path(&self) -> Option<String> {
         self.capture_out_path
             .clone()
-            .or_else(|| {
-                self.session_info
-                    .as_ref()
-                    .and_then(|s| s.out_path.clone())
-            })
+            .or_else(|| self.session_info.as_ref().and_then(|s| s.out_path.clone()))
             .or_else(|| nonempty(&self.capture_replay))
     }
 
@@ -1141,9 +1142,8 @@ pub fn draw_host(ctx: &egui::Context, state: &mut NetworkState, muted: Color32) 
     let dens = ThemeDensity::FIB_DESKTOP;
     let mut open = true;
     let title = state.window_title();
-    let frame = egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(
-        dens.space_sm as i8,
-    ));
+    let frame =
+        egui::Frame::window(&ctx.style()).inner_margin(egui::Margin::same(dens.space_sm as i8));
     egui::Window::new(title)
         .id(egui::Id::new(HOST_EGUI_ID))
         .open(&mut open)
@@ -1301,12 +1301,8 @@ fn render_connections(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
                         ui.label(RichText::new("(empty — Refresh)").small().color(muted));
                         ui.end_row();
                     }
-                    let rows: Vec<(usize, ConnectionView)> = state
-                        .connections
-                        .iter()
-                        .cloned()
-                        .enumerate()
-                        .collect();
+                    let rows: Vec<(usize, ConnectionView)> =
+                        state.connections.iter().cloned().enumerate().collect();
                     for (i, c) in rows {
                         let selected = state.selected_conn == Some(i);
                         let resp = ui.selectable_label(selected, RichText::new(&c.proto).small());
@@ -1317,9 +1313,7 @@ fn render_connections(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
                         ui.monospace(RichText::new(&c.remote).small());
                         ui.small(&c.state);
                         ui.small(c.pid.to_string());
-                        ui.monospace(
-                            RichText::new(c.image_path.as_deref().unwrap_or("—")).small(),
-                        );
+                        ui.monospace(RichText::new(c.image_path.as_deref().unwrap_or("—")).small());
                         ui.small(format!(
                             "{}/{}",
                             conf_badge(c.pid_confidence),
@@ -1405,7 +1399,11 @@ fn render_capture(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
         );
     });
     ui.horizontal(|ui| {
-        let running = state.session_info.as_ref().map(|s| s.running).unwrap_or(false);
+        let running = state
+            .session_info
+            .as_ref()
+            .map(|s| s.running)
+            .unwrap_or(false);
         if ui
             .add_enabled(!running, egui::Button::new("Start"))
             .clicked()
@@ -1413,7 +1411,10 @@ fn render_capture(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
             state.start_capture();
         }
         if ui
-            .add_enabled(running || state.session_id.is_some(), egui::Button::new("Stop"))
+            .add_enabled(
+                running || state.session_id.is_some(),
+                egui::Button::new("Stop"),
+            )
             .clicked()
         {
             state.stop_capture();
@@ -1425,16 +1426,10 @@ fn render_capture(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
             state.refresh_flows();
         }
         let busy = state.is_network_busy();
-        if ui
-            .add_enabled(!busy, egui::Button::new("Detect"))
-            .clicked()
-        {
+        if ui.add_enabled(!busy, egui::Button::new("Detect")).clicked() {
             state.run_detect_on_session();
         }
-        if ui
-            .add_enabled(!busy, egui::Button::new("Pivots"))
-            .clicked()
-        {
+        if ui.add_enabled(!busy, egui::Button::new("Pivots")).clicked() {
             state.extract_pivots_from_capture();
         }
         let export_en = state.export_path().is_some();
@@ -1451,7 +1446,10 @@ fn render_capture(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
             }
         }
         let dig_en = !busy && state.selected_flow.is_some();
-        if ui.add_enabled(dig_en, egui::Button::new("Dig flow")).clicked() {
+        if ui
+            .add_enabled(dig_en, egui::Button::new("Dig flow"))
+            .clicked()
+        {
             if let Some(i) = state.selected_flow {
                 state.dig_from_flow(i);
             }
@@ -1535,18 +1533,11 @@ fn render_capture(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
                     ui.strong("Tx/Rx");
                     ui.strong("Id");
                     ui.end_row();
-                    let rows: Vec<(usize, AttributedFlow)> = state
-                        .flows_cache
-                        .iter()
-                        .cloned()
-                        .enumerate()
-                        .collect();
+                    let rows: Vec<(usize, AttributedFlow)> =
+                        state.flows_cache.iter().cloned().enumerate().collect();
                     for (i, f) in rows {
                         let selected = state.selected_flow == Some(i);
-                        if ui
-                            .selectable_label(selected, &f.key.proto)
-                            .clicked()
-                        {
+                        if ui.selectable_label(selected, &f.key.proto).clicked() {
                             state.selected_flow = Some(i);
                         }
                         ui.monospace(format!("{}:{}", f.key.src, f.key.src_port));
@@ -1651,12 +1642,7 @@ fn render_alerts(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
                                 .and_then(|o| o.image_path.as_deref())
                                 .unwrap_or("—"),
                         );
-                        ui.small(
-                            a.host
-                                .as_deref()
-                                .or(a.ioc.as_deref())
-                                .unwrap_or("—"),
-                        );
+                        ui.small(a.host.as_deref().or(a.ioc.as_deref()).unwrap_or("—"));
                         ui.small(&a.id);
                         ui.end_row();
                     }
@@ -1942,7 +1928,10 @@ fn render_dig(state: &mut NetworkState, ui: &mut Ui, muted: Color32) {
     }
 
     if let Some(job) = &state.dig_job {
-        ui.small(format!("job {} · {} · {}", job.job_id, job.source, job.status));
+        ui.small(format!(
+            "job {} · {} · {}",
+            job.job_id, job.source, job.status
+        ));
     }
 }
 
@@ -2034,7 +2023,10 @@ mod tests {
     #[test]
     fn dig_footer_height_defaults_unset() {
         let st = NetworkState::default();
-        assert_eq!(st.dig_footer_height, 0.0, "0 means density default on first Dig draw");
+        assert_eq!(
+            st.dig_footer_height, 0.0,
+            "0 means density default on first Dig draw"
+        );
     }
 
     #[test]
@@ -2093,7 +2085,10 @@ mod tests {
             return;
         }
         assert!(st.is_network_busy());
-        assert!(st.alerts.is_empty(), "prior alerts must clear when Detect starts");
+        assert!(
+            st.alerts.is_empty(),
+            "prior alerts must clear when Detect starts"
+        );
         assert!(st.selected_alert.is_none());
         drain_job(&mut st);
     }
@@ -2202,7 +2197,11 @@ mod tests {
         assert!(st.last_error.is_none(), "{:?}", st.last_error);
         let plan = st.dig_plan.as_ref().expect("plan");
         assert!(
-            plan.hint.path.as_deref().unwrap_or("").contains("tiny_x64.pe"),
+            plan.hint
+                .path
+                .as_deref()
+                .unwrap_or("")
+                .contains("tiny_x64.pe"),
             "execute must compile from current path, got {:?}",
             plan.hint.path
         );
@@ -2459,7 +2458,11 @@ mod tests {
     fn extract_pivots_missing_path_errors() {
         let mut st = NetworkState::default();
         st.extract_pivots_from_capture();
-        assert!(st.last_error.as_deref().unwrap_or("").contains("No capture"));
+        assert!(st
+            .last_error
+            .as_deref()
+            .unwrap_or("")
+            .contains("No capture"));
     }
 
     #[test]
@@ -2528,7 +2531,11 @@ mod tests {
             rep.skipped,
             rep.skip_reasons
         );
-        assert!(st.ruleset.as_ref().map(|r| !r.rules.is_empty()).unwrap_or(false));
+        assert!(st
+            .ruleset
+            .as_ref()
+            .map(|r| !r.rules.is_empty())
+            .unwrap_or(false));
         std::env::remove_var("GHIDRUST_RULES_DIR");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2605,7 +2612,15 @@ mod tests {
         assert!(info.native);
         assert!(info.capture);
         assert_eq!(info.wave, 5);
-        for need in ["dig", "capture", "detect", "pivots", "connections", "et-open", "ids"] {
+        for need in [
+            "dig",
+            "capture",
+            "detect",
+            "pivots",
+            "connections",
+            "et-open",
+            "ids",
+        ] {
             assert!(info.caps.iter().any(|c| c == need), "missing cap {need}");
         }
     }

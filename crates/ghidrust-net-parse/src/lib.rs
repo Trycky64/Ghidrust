@@ -137,7 +137,12 @@ mod tests {
         hs.extend_from_slice(&(body.len() as u16).to_be_bytes());
         // actually handshake length is 3 bytes
         let bl = body.len();
-        hs = vec![0x01, ((bl >> 16) & 0xff) as u8, ((bl >> 8) & 0xff) as u8, (bl & 0xff) as u8];
+        hs = vec![
+            0x01,
+            ((bl >> 16) & 0xff) as u8,
+            ((bl >> 8) & 0xff) as u8,
+            (bl & 0xff) as u8,
+        ];
         hs.extend_from_slice(&body);
 
         let mut rec = vec![0x16, 0x03, 0x01];

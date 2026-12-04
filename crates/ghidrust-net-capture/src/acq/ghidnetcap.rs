@@ -43,9 +43,13 @@ pub fn open_live(iface: Option<&str>) -> Result<GhidnetcapBackend, CaptureError>
             "GHIDRUST_NET_LIVE_STUB=1 selects LiveStubBackend, not ghidnetcap",
         ));
     }
-    let want = iface.map(str::trim).filter(|s| !s.is_empty() && *s != "live");
+    let want = iface
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && *s != "live");
     if matches!(want, Some("replay")) {
-        return Err(CaptureError::unavailable("replay iface requires replay_path"));
+        return Err(CaptureError::unavailable(
+            "replay iface requires replay_path",
+        ));
     }
     #[cfg(windows)]
     {
@@ -350,14 +354,18 @@ mod win {
     fn pick(want: Option<&str>) -> Result<IfaceInfo, CaptureError> {
         let ifaces = enumerate();
         if ifaces.is_empty() {
-            return Err(CaptureError::unavailable("GetAdaptersInfo returned no adapters"));
+            return Err(CaptureError::unavailable(
+                "GetAdaptersInfo returned no adapters",
+            ));
         }
         if let Some(w) = want {
             ifaces
                 .into_iter()
                 .find(|i| {
                     i.name.eq_ignore_ascii_case(w)
-                        || i.description.to_ascii_lowercase().contains(&w.to_ascii_lowercase())
+                        || i.description
+                            .to_ascii_lowercase()
+                            .contains(&w.to_ascii_lowercase())
                         || i.guid.as_deref().is_some_and(|g| g.eq_ignore_ascii_case(w))
                 })
                 .ok_or_else(|| CaptureError::unavailable(format!("no such iface: {w}")))
@@ -415,9 +423,8 @@ mod win {
 
     fn try_raw(ipv4: &str) -> Result<Socket, CaptureError> {
         wsa_once()?;
-        let addr = ipv4_to_s_addr(ipv4).ok_or_else(|| {
-            CaptureError::unavailable(format!("bad ipv4 {ipv4}"))
-        })?;
+        let addr = ipv4_to_s_addr(ipv4)
+            .ok_or_else(|| CaptureError::unavailable(format!("bad ipv4 {ipv4}")))?;
         unsafe {
             let s = socket(AF_INET, SOCK_RAW, IPPROTO_IP);
             if s == INVALID_SOCKET {
@@ -525,7 +532,13 @@ mod win {
             Inner::Npf { handle } => unsafe {
                 let mut buf = [0u8; 65535];
                 let mut read: Dword = 0;
-                let ok = ReadFile(*handle, buf.as_mut_ptr(), buf.len() as Dword, &mut read, null_mut());
+                let ok = ReadFile(
+                    *handle,
+                    buf.as_mut_ptr(),
+                    buf.len() as Dword,
+                    &mut read,
+                    null_mut(),
+                );
                 if ok == 0 {
                     let e = GetLastError();
                     if e == 997 || e == 0 || e == 234 {

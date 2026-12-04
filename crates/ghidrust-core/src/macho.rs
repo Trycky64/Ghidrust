@@ -37,7 +37,11 @@ fn rdu64(data: &[u8], off: usize) -> Result<u64> {
 }
 
 fn cstr16(data: &[u8]) -> String {
-    let n = data.iter().position(|&b| b == 0).unwrap_or(data.len()).min(16);
+    let n = data
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(data.len())
+        .min(16);
     String::from_utf8_lossy(&data[..n]).into_owned()
 }
 
@@ -116,7 +120,9 @@ fn parse_segment_64(prog: &mut Program, data: &[u8], off: usize, cmdsize: usize)
     let mut sect_off = off + 72;
     if nsects == 0 {
         let mut bytes = vec![0u8; vmsize as usize];
-        let n = filesize.min(data.len().saturating_sub(fileoff)).min(bytes.len());
+        let n = filesize
+            .min(data.len().saturating_sub(fileoff))
+            .min(bytes.len());
         if n > 0 {
             bytes[..n].copy_from_slice(&data[fileoff..fileoff + n]);
         }
@@ -218,7 +224,7 @@ pub fn tiny_x64_bytes() -> Vec<u8> {
     b[16..20].copy_from_slice(&2u32.to_le_bytes()); // ncmds
     b[20..24].copy_from_slice(&((SEG + THR) as u32).to_le_bytes());
     b[24..28].copy_from_slice(&1u32.to_le_bytes()); // MH_NOUNDEFS
-    // LC_SEGMENT_64
+                                                    // LC_SEGMENT_64
     let mut o = HDR;
     b[o..o + 4].copy_from_slice(&LC_SEGMENT_64.to_le_bytes());
     b[o + 4..o + 8].copy_from_slice(&(SEG as u32).to_le_bytes());
@@ -238,7 +244,7 @@ pub fn tiny_x64_bytes() -> Vec<u8> {
     b[o + 40..o + 48].copy_from_slice(&16u64.to_le_bytes());
     b[o + 48..o + 52].copy_from_slice(&(TEXT_OFF as u32).to_le_bytes());
     b[o + 64..o + 68].copy_from_slice(&0x8000_0400u32.to_le_bytes()); // S_ATTR_PURE_INSTRUCTIONS|SOME_INSTRUCTIONS
-    // LC_UNIXTHREAD
+                                                                      // LC_UNIXTHREAD
     o = HDR + SEG;
     b[o..o + 4].copy_from_slice(&LC_UNIXTHREAD.to_le_bytes());
     b[o + 4..o + 8].copy_from_slice(&(THR as u32).to_le_bytes());
